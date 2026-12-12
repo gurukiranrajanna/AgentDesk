@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-29-task-detail` (AD-29, PR #68 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-28-approvals-list` (AD-28, PR #69 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-29: Task detail page**
+**AD-28: Approvals list**
 
-A task page shows status, an editable description, every linked artifact and the runs about the task.
+Approvals in the top bar lists every request across projects, pending first, with Approve and Reject for the pending ones.
 
 ## Built so far
 
@@ -82,6 +82,7 @@ A task page shows status, an editable description, every linked artifact and the
 66. AD-106: Approve or reject artifacts
 67. AD-78: Task board
 68. AD-29: Task detail page
+69. AD-28: Approvals list
 
 ## Run it
 
