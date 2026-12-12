@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-125-task-board-tests` (AD-125, PR #77 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-126-approval-tests` (AD-126, PR #78 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-125: Tests for tasks and the board**
+**AD-126: Tests for approvals**
 
-An acceptance module moves a task into each column through the API and checks the board list, the order of columns and that an unknown column is refused.
+An acceptance module checks that nothing runs before approval, that a signed-out caller or a missing CSRF header can't approve, and that a decided request can't change.
 
 ## Built so far
 
@@ -91,6 +91,7 @@ An acceptance module moves a task into each column through the API and checks th
 75. AD-123: Tests for run records, history and the error format
 76. AD-124: Tests for artifacts and their states
 77. AD-125: Tests for tasks and the board
+78. AD-126: Tests for approvals
 
 ## Run it
 
