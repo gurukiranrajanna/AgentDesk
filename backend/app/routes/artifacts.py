@@ -1,18 +1,20 @@
 """Artifact save and versioning API (AD-93)."""
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.artifacts import save_version
+from app import approvals
+from app.artifacts import NEXT_STATES, can_move, move, save_version
 from app.auth import require_owner
 from app.deps import get_db
 from app.errors import ApiError, not_found
-from app.models import Artifact, ArtifactVersion, Task
+from app.models import Approval, Artifact, ArtifactVersion, Task
 from app.routes.projects import get_project
 from app.schemas import (
-    ArtifactCreate, ArtifactDetail, ArtifactOut, ArtifactState, ArtifactUpdate, VersionCreate, VersionOut,
+    ArtifactCreate, ArtifactDetail, ArtifactOut, ArtifactState, ArtifactStateChange, ArtifactStateResult,
+    ArtifactUpdate, VersionCreate, VersionOut,
 )
 
 router = APIRouter(
@@ -90,6 +92,12 @@ def save_edit(project_id: int, artifact_id: int, body: VersionCreate, db: Sessio
     artifact = get_artifact(db, project_id, artifact_id)
     version = save_version(db, artifact, body.content)
     artifact.state = "draft"
+    # A pending sign-off was for the old text, so it no longer applies (AD-23).
+    stale_requests = db.scalars(
+        select(Approval).where(Approval.artifact_id == artifact.id, Approval.status == "pending")
+    ).all()
+    for stale in stale_requests:
+        approvals.decide(db, stale, "rejected")
     db.commit()
     return version
 
@@ -110,3 +118,38 @@ def read_version(project_id: int, artifact_id: int, number: int, db: Session = D
     if version is None:
         raise not_found("Version", number)
     return version
+
+
+@router.post("/{artifact_id}/state", response_model=ArtifactStateResult)
+def change_state(
+    project_id: int, artifact_id: int, body: ArtifactStateChange, response: Response, db: Session = Depends(get_db)
+):
+    """Move an artifact between draft, reviewed and approved (AD-23).
+
+    Approving needs the owner's sign-off: asking for "approved" opens an approval (or returns the one
+    already pending) and answers 202; the artifact becomes approved when that approval is approved.
+    """
+    artifact = get_artifact(db, project_id, artifact_id)
+    target = body.state
+    if target != artifact.state and not can_move(artifact.state, target):
+        raise ApiError(
+            409, "conflict", f"An artifact can't go from {artifact.state} to {target}.",
+            [{"field": "state", "message": f"From {artifact.state} it can go to: "
+              + ", ".join(sorted(NEXT_STATES[artifact.state])) + "."}],
+        )
+    if target == "approved" and artifact.state != "approved":
+        pending = db.scalar(
+            select(Approval).where(Approval.artifact_id == artifact.id, Approval.status == "pending")
+        )
+        if pending is None:
+            pending = approvals.request(
+                db, project_id,
+                f"Approve {artifact.kind} \"{artifact.title}\" (version {artifact.current_version_number})",
+                artifact_id=artifact.id,
+            )
+            db.commit()
+        response.status_code = 202
+        return ArtifactStateResult(artifact=ArtifactDetail.model_validate(artifact), approval_id=pending.id)
+    move(artifact, target)
+    db.commit()
+    return ArtifactStateResult(artifact=ArtifactDetail.model_validate(artifact))

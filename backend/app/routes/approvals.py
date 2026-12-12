@@ -10,7 +10,7 @@ from app.auth import require_owner
 from app.deps import get_db
 from app.errors import conflict, not_found
 from app.chat.service import dispatch
-from app.models import Agent, Approval, Message, Run
+from app.models import Agent, Approval, Artifact, Message, Run
 from app.routes.projects import get_project
 from app.schemas import ApprovalDecision, ApprovalOut
 
@@ -82,7 +82,18 @@ def _tell_agent(db: Session, approval: Approval) -> Message | None:
     return message
 
 
+def _apply_to_artifact(db: Session, approval: Approval) -> None:
+    """AD-23: an approved artifact request makes the artifact approved, if it is still under review."""
+    if approval.artifact_id is None or approval.status != "approved":
+        return
+    artifact = db.get(Artifact, approval.artifact_id)
+    if artifact is not None and artifact.state == "reviewed":
+        artifact.state = "approved"
+        db.commit()
+
+
 def _respond(db: Session, approval: Approval, request: Request, background: BackgroundTasks) -> ApprovalDecision:
+    _apply_to_artifact(db, approval)
     follow_up = _tell_agent(db, approval)
     if follow_up is not None and approval.status == "approved":
         request.app.state.streams.open(follow_up.id)

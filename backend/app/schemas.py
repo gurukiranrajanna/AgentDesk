@@ -272,6 +272,17 @@ class ArtifactUpdate(In):
     task_id: int | None = Field(default=None, ge=1)
 
 
+class ArtifactStateChange(In):
+    state: ArtifactState
+
+
+class ArtifactStateResult(BaseModel):
+    """The artifact after the change, and the approval opened when it asked to be approved (AD-23)."""
+
+    artifact: "ArtifactDetail"
+    approval_id: int | None = None
+
+
 class VersionCreate(In):
     content: str = Field(max_length=500_000)
 
@@ -302,6 +313,7 @@ class ArtifactDetail(ArtifactOut):
 
 
 TaskDetail.model_rebuild()
+ArtifactStateResult.model_rebuild()
 
 
 class ApprovalOut(Out):
