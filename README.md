@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-122-project-agent-tests` (AD-122, PR #74 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-123-run-history-error-tests` (AD-123, PR #75 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-122: Tests for projects, agents and the starter team**
+**AD-123: Tests for run records, history and the error format**
 
-An acceptance module checks all four project actions, duplicate handles on create and edit, and the five starter agents.
+An acceptance module checks that every agent reply has a run record, that three pages of history come back in the right order, and that bad input and missing things use the standard error body.
 
 ## Built so far
 
@@ -88,6 +88,7 @@ An acceptance module checks all four project actions, duplicate handles on creat
 72. AD-79: Daily spend cap in Settings
 73. AD-121: Tests for @ routing and chat
 74. AD-122: Tests for projects, agents and the starter team
+75. AD-123: Tests for run records, history and the error format
 
 ## Run it
 
