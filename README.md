@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-104-flow-launcher` (AD-104, PR #63 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-105-artifact-list` (AD-105, PR #64 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-104: Flow launcher**
+**AD-105: Artifact list**
 
-Run a flow above the message box lists the project's flows, asks for their inputs and sends the @flow message for you. Start stays off until the required inputs are filled.
+The Artifacts tab lists the project's artifacts with kind, version, last update and state, and filters by state.
 
 ## Built so far
 
@@ -77,6 +77,7 @@ Run a flow above the message box lists the project's flows, asks for their input
 61. AD-102: Run log view
 62. AD-103: LLM key entry in Settings
 63. AD-104: Flow launcher
+64. AD-105: Artifact list
 
 ## Run it
 
