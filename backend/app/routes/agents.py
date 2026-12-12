@@ -10,6 +10,7 @@ from app.errors import conflict, not_found
 from app.models import Agent
 from app.routes.projects import get_project
 from app.schemas import AgentCreate, AgentOut, AgentUpdate
+from app.templates import TEMPLATES, agents_for
 
 router = APIRouter(prefix="/api/projects/{project_id}/agents", tags=["agents"], dependencies=[Depends(require_owner)])
 
@@ -54,6 +55,22 @@ def create_agent(project_id: int, body: AgentCreate, db: Session = Depends(get_d
         db.rollback()
         raise _duplicate(body.handle) from None
     return agent
+
+
+@router.post("/starter/{template}", response_model=list[AgentOut], status_code=201)
+def add_starter_team(project_id: int, template: str, db: Session = Depends(get_db)):
+    """One click adds a starter team. Agents whose handle already exists are left as they are."""
+    get_project(db, project_id)
+    if template not in TEMPLATES:
+        raise not_found("Template", template)
+    created = []
+    for spec in agents_for(template):
+        if not _handle_taken(db, project_id, spec["handle"]):
+            agent = Agent(project_id=project_id, **spec)
+            db.add(agent)
+            created.append(agent)
+    db.commit()
+    return created
 
 
 @router.get("/{agent_id}", response_model=AgentOut)
