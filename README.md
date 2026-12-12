@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-129-spend-cap-tests` (AD-129, PR #81 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-130-runner-stream-tests` (AD-130, PR #82 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-129: Tests for the daily spend cap**
+**AD-130: Tests for the runner, streaming and timeouts**
 
-An acceptance module checks that a run over the cap is refused with a chat message, that a new cap applies on the next run, and that removing the cap lets runs through.
+An acceptance module runs a chat with its stream while all network connections are blocked, and sends a chat message to a local provider that takes 3 seconds, checking the run stops at the 0.5 second timeout and says so in chat.
 
 ## Built so far
 
@@ -95,6 +95,7 @@ An acceptance module checks that a run over the cap is refused with a chat messa
 79. AD-127: Tests for flows and the launcher
 80. AD-128: Security tests that fail when a control is removed
 81. AD-129: Tests for the daily spend cap
+82. AD-130: Tests for the runner, streaming and timeouts
 
 ## Run it
 
