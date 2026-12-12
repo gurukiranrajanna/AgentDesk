@@ -4,6 +4,7 @@ Revision ID: 0011_artifacts
 Revises: 0010_task_links
 """
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "0011_artifacts"

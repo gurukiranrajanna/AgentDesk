@@ -25,8 +25,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -e ".[dev]"
-      - run: pytest -q
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Install backend and dev tools
+        run: pip install -e ".[dev]"
+      # Fake secrets made up for this run only, and the offline stub runner, so CI never holds or uses a real key (AD-140).
+      - name: Use throwaway secrets and the stub runner
+        run: |
+          master_key=$(python -c 'import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())')
+          session_secret=$(python -c 'import secrets; print(secrets.token_urlsafe(32))')
+          echo "::add-mask::$master_key"
+          echo "::add-mask::$session_secret"
+          echo "AGENTDESK_MASTER_KEY=$master_key" >> "$GITHUB_ENV"
+          echo "AGENTDESK_SESSION_SECRET=$session_secret" >> "$GITHUB_ENV"
+          echo "AGENTDESK_RUNNER=stub" >> "$GITHUB_ENV"
+          echo "AGENTDESK_DATABASE_URL=sqlite:///${RUNNER_TEMP}/ci.db" >> "$GITHUB_ENV"
+      - name: Lint (Ruff)
+        run: ruff check .
+      - name: Tests (pytest)
+        run: pytest -q
+      - name: Migrations apply to a fresh database
+        run: |
+          alembic upgrade head
+          alembic check
 
   frontend:
     runs-on: ubuntu-latest

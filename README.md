@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-139-ci-workflow-skeleton` (AD-139, a CI/CD ticket stacked on top of the V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-140-ci-backend-job` (AD-140, a CI/CD ticket stacked on top of the V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-139: CI workflow skeleton with backend, frontend and security jobs**
+**AD-140: CI backend job with Ruff, pytest and a migration check**
 
-CI runs on every pull request and on pushes to main, with three jobs in parallel: backend (pytest), frontend (npm ci and unit tests) and a security placeholder that AD-142 fills in. Runs on the same branch cancel the older one, and the workflow can only read the repository.
+The backend job lints with Ruff, runs pytest, then builds a fresh SQLite database with alembic upgrade head and runs alembic check to confirm the models match the migrations. It uses secrets made up for that run and the offline stub runner, so CI never holds a real LLM key. The existing code now passes Ruff (import order, unused names and noqa comments, a few test tidy-ups); no behaviour changed.
 
 ## Built so far
 
@@ -98,6 +98,7 @@ CI runs on every pull request and on pushes to main, with three jobs in parallel
 82. AD-130: Tests for the runner, streaming and timeouts
 83. AD-131: End-to-end browser test for the V1 demo
 84. AD-139: CI workflow skeleton with backend, frontend and security jobs
+85. AD-140: CI backend job with Ruff, pytest and a migration check
 
 ## Run it
 
@@ -139,4 +140,4 @@ Before the first `npm run e2e`, run `npx playwright install chromium`. The test 
 - `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
 - `TESTING.md` maps each testing ticket to its tests.
 - `python scripts/check_security_tests.py` (in `backend/`) checks that each security control has a test that fails without it.
-- CI runs three jobs in parallel on every pull request and push to main: backend tests, frontend unit tests, and a security job filled in by AD-142.
+- CI runs three jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), frontend unit tests, and a security job filled in by AD-142. Run `ruff check .` in `backend/` before pushing.

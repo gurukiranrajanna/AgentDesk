@@ -5,7 +5,13 @@ from sqlalchemy import event
 
 from app.models import UsageRecord
 from app.usage import (
-    FALLBACK_PRICE, PRICES, cost_micros, day_start_utc, micros_to_dollars, record_usage, spend_today_micros,
+    FALLBACK_PRICE,
+    PRICES,
+    cost_micros,
+    day_start_utc,
+    micros_to_dollars,
+    record_usage,
+    spend_today_micros,
 )
 
 
@@ -74,8 +80,8 @@ def test_spend_today_is_one_query_and_zero_when_empty(session):
 
 
 def test_usage_survives_project_and_run_deletion(owner_client, app):
-    from tests.test_project_delete_cascade import _seed
     from app.models import Run
+    from tests.test_project_delete_cascade import _seed
 
     db = app.state.db
     with db.SessionLocal() as s:

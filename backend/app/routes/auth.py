@@ -4,8 +4,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import sessions
-from app.csrf import CSRF_COOKIE
 from app.auth import current_session, require_owner
+from app.csrf import CSRF_COOKIE
 from app.deps import get_db
 from app.errors import ApiError
 from app.models import User
