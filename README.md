@@ -2,19 +2,100 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
+> **Work in progress.** This README describes branch `AD-101-streamed-replies` (AD-101, PR #60 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
-## Backend
+## What this branch adds
+
+**AD-101: Streamed agent replies in chat**
+
+After sending, each agent's reply appears word by word as it is written, then becomes a normal message. A failed run stays visible with its reason until dismissed.
+
+## Built so far
+
+1. AD-21: Alembic migrations setup with backend skeleton
+2. AD-67: Core tables for projects, agents, messages and runs
+3. AD-68: Users and llm_keys tables with per-project key override
+4. AD-77: Refuse to start without the master key and session secret
+5. AD-20: Bind to 127.0.0.1 only and lock CORS to localhost
+6. AD-89: Consistent API error format
+7. AD-86: Health check endpoint
+8. AD-19: Owner login with hashed password and session cookie
+9. AD-81: CSRF protection for state-changing requests
+10. AD-82: Login rate limiting
+11. AD-84: Security headers and CSP
+12. AD-12: Project CRUD
+13. AD-87: Project delete cascade rules
+14. AD-13: Agent CRUD with unique handle per project
+15. AD-14: Software-team starter template
+16. AD-90: Pydantic validation on every API input
+17. AD-15: BYO LLM key encrypted at rest
+18. AD-83: Redact secrets from logs and run records
+19. AD-17: AgentRunner interface and Claude runner
+20. AD-18: Stub runner for offline tests
+21. AD-16: Test key action
+22. AD-95: Timeouts and retries for LLM calls
+23. AD-88: Send messages and read project chat history
+24. AD-8: @mention parser and routing
+25. AD-11: Run log
+26. AD-10: Reply when an @handle matches nobody
+27. AD-9: Delegation depth and step limits
+28. AD-91: Stream agent replies over SSE
+29. AD-73: Usage table and today's spend
+30. AD-85: Token usage and cost on each run
+31. AD-94: Settings API for the daily spend cap
+32. AD-80: Enforce the daily spend cap
+33. AD-70: Project memory table
+34. AD-24: Project memory store
+35. AD-26: Task model
+36. AD-119: Task API for the board and detail
+37. AD-22: Artifact model
+38. AD-69: Artifact versions table
+39. AD-93: Artifact save and versioning API
+40. AD-71: Approvals table
+41. AD-92: Approval requests and approve or reject API
+42. AD-27: Approval card in chat
+43. AD-23: Artifact states need owner approval
+44. AD-72: Flows table
+45. AD-31: N8n webhook URL allowlist
+46. AD-32: Secret header on n8n webhook calls
+47. AD-30: N8n webhook call in wait-for-result mode
+48. AD-120: Flow registry and list API
+49. AD-33: Create-issue flow
+50. AD-34: Daily-standup flow
+51. AD-76: Prompt-injection guard and approval for risky flows
+52. AD-35: Nightly SQLite backup to a local folder
+53. AD-115: Project summary endpoint
+54. AD-96: Frontend project setup
+55. AD-97: Login and first-run setup page
+56. AD-98: Project list page
+57. AD-99: Agent editor
+58. AD-100: Add starter team button
+59. AD-7: Project chat thread
+60. AD-101: Streamed agent replies in chat
+
+## Run it
+
+### Backend
 
 ```bash
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-alembic upgrade head     # builds the SQLite database from migrations
-pytest -q
+cp .env.example .env        # then fill in the values, see Settings below
+alembic upgrade head        # builds the SQLite database from migrations
+python -m app               # http://127.0.0.1:8000
+pytest -q                   # backend tests
 ```
 
-## Frontend
+### Settings
+
+Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`.
+
+Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
+
+### Frontend
 
 React, TypeScript, Vite and Tailwind, in `frontend/`. Start the backend on `127.0.0.1:8000` first; the dev server forwards `/api` to it, so the session cookie stays on one origin.
 
@@ -25,3 +106,8 @@ npm run dev        # http://127.0.0.1:5173
 npm test           # unit and component tests (Vitest)
 npm run build      # type check and production build into dist/
 ```
+
+## More
+
+- `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
+- CI runs the backend tests on every pull request.
