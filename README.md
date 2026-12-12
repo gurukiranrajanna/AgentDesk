@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-115-project-summary` (AD-115, PR #53 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-96-frontend-setup` (AD-96, PR #54 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-115: Project summary endpoint**
+**AD-96: Frontend project setup**
 
-GET /api/projects/{id}/summary returns the number of agents, open tasks, approvals waiting, the model and whether a key is set (last four characters and whether it's the project's or the default).
+frontend/ holds a Vite, React and TypeScript app with Tailwind, shadcn-style components, React Query and React Router. npm run dev serves it on 127.0.0.1:5173 and forwards /api to the backend, so cookies stay same-origin.
 
 ## Built so far
 
@@ -67,6 +67,7 @@ GET /api/projects/{id}/summary returns the number of agents, open tasks, approva
 51. AD-76: Prompt-injection guard and approval for risky flows
 52. AD-35: Nightly SQLite backup to a local folder
 53. AD-115: Project summary endpoint
+54. AD-96: Frontend project setup
 
 ## Run it
 
@@ -82,7 +83,13 @@ python -m app               # http://127.0.0.1:8000
 pytest -q                   # backend tests
 ```
 
-## Frontend
+### Settings
+
+Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`.
+
+Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
+
+### Frontend
 
 React, TypeScript, Vite and Tailwind, in `frontend/`. Start the backend on `127.0.0.1:8000` first; the dev server forwards `/api` to it, so the session cookie stays on one origin.
 
@@ -93,3 +100,8 @@ npm run dev        # http://127.0.0.1:5173
 npm test           # unit and component tests (Vitest)
 npm run build      # type check and production build into dist/
 ```
+
+## More
+
+- `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
+- CI runs the backend tests on every pull request.
