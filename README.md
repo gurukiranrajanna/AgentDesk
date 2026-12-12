@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-82-login-rate-limit` (AD-82, PR #10 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-84-security-headers` (AD-84, PR #11 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-82: Login rate limiting**
+**AD-84: Security headers and CSP**
 
-Five failed sign-ins in 15 minutes lock sign-in for 15 minutes with 429 too_many_attempts and a Retry-After header.
+Every response carries a self-only content security policy with no framing, plus nosniff, frame deny, no-referrer and same-origin headers.
 
 ## Built so far
 
@@ -24,6 +24,7 @@ Five failed sign-ins in 15 minutes lock sign-in for 15 minutes with 429 too_many
 8. AD-19: Owner login with hashed password and session cookie
 9. AD-81: CSRF protection for state-changing requests
 10. AD-82: Login rate limiting
+11. AD-84: Security headers and CSP
 
 ## Run it
 
