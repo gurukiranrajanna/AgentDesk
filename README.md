@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-20-localhost-binding-cors` (AD-20, PR #5 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-89-error-format` (AD-89, PR #6 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-20: Bind to 127.0.0.1 only and lock CORS to localhost**
+**AD-89: Consistent API error format**
 
-`python -m app` always listens on 127.0.0.1, CORS allows only localhost origins, and requests with a non-local Host header are rejected.
+Every error returns {"error": {"code", "message", "details"}}, and a server error never returns a stack trace.
 
 ## Built so far
 
@@ -19,6 +19,7 @@ Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". 
 3. AD-68: Users and llm_keys tables with per-project key override
 4. AD-77: Refuse to start without the master key and session secret
 5. AD-20: Bind to 127.0.0.1 only and lock CORS to localhost
+6. AD-89: Consistent API error format
 
 ## Run it
 
