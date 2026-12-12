@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from app.config import Settings, check_required_secrets, get_settings
 from app import errors, security_net
 from app.db import Database
+from app.routes import health
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -14,4 +15,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.db = Database(settings.database_url)
     security_net.install(app, settings.cors_origins)
     errors.install(app)
+    app.include_router(health.router)
     return app
