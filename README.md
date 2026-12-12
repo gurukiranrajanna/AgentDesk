@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-14-software-team-template` (AD-14, PR #15 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-90-pydantic-validation` (AD-90, PR #16 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-14: Software-team starter template**
+**AD-90: Pydantic validation on every API input**
 
-One call adds @ceo, @cto, @se1, @tester and @scrum with their prompts. Running it again adds nothing twice.
+Every request body extends a strict base model (unknown fields refused, strings trimmed), and bad input returns 422 validation_error with per-field details.
 
 ## Built so far
 
@@ -29,6 +29,7 @@ One call adds @ceo, @cto, @se1, @tester and @scrum with their prompts. Running i
 13. AD-87: Project delete cascade rules
 14. AD-13: Agent CRUD with unique handle per project
 15. AD-14: Software-team starter template
+16. AD-90: Pydantic validation on every API input
 
 ## Run it
 
