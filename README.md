@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-83-redact-secrets` (AD-83, PR #18 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-17-agent-runner` (AD-17, PR #19 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-83: Redact secrets from logs and run records**
+**AD-17: AgentRunner interface and Claude runner**
 
-Every log record passes through a redaction filter that masks known secrets to their last four characters and catches key-shaped text, bearer tokens and secret headers.
+An AgentRunner interface takes an agent's system prompt and the conversation, streams the reply, and returns the text with token usage. ClaudeRunner implements it with the owner's key on claude-opus-5-5 through the official anthropic SDK.
 
 ## Built so far
 
@@ -32,6 +32,7 @@ Every log record passes through a redaction filter that masks known secrets to t
 16. AD-90: Pydantic validation on every API input
 17. AD-15: BYO LLM key encrypted at rest
 18. AD-83: Redact secrets from logs and run records
+19. AD-17: AgentRunner interface and Claude runner
 
 ## Run it
 
