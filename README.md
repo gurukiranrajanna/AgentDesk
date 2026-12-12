@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-73-usage-table` (AD-73, PR #29 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-85-run-usage-cost` (AD-85, PR #30 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-73: Usage table and today's spend**
+**AD-85: Token usage and cost on each run**
 
-A usage table logs each model call with its key, model, tokens, cost and time, and today's spend is one query over the owner's day in their time zone.
+Each run stores its model, tokens in and out and cost, shown as cost_usd in the runs API. A refusal is still billed by the provider, so it's charged too.
 
 ## Built so far
 
@@ -43,6 +43,7 @@ A usage table logs each model call with its key, model, tokens, cost and time, a
 27. AD-9: Delegation depth and step limits
 28. AD-91: Stream agent replies over SSE
 29. AD-73: Usage table and today's spend
+30. AD-85: Token usage and cost on each run
 
 ## Run it
 
