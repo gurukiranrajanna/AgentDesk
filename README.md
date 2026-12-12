@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-76-injection-guard` (AD-76, PR #51 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-35-nightly-backup` (AD-35, PR #52 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-76: Prompt-injection guard and approval for risky flows**
+**AD-35: Nightly SQLite backup to a local folder**
 
-Artifacts on the message's task and earlier flow results now reach agents, always inside an untrusted-data block that can't be closed from inside, and every agent is told to treat those blocks as data. A document saying "ignore your instructions" triggers no handoff, approval or memory. A flow with needs_approval (the default) stays paused as a queued run with an approval card until the owner approves; a rejection never calls the webhook, and a flow turned off meanwhile doesn't run.
+Once a night, after 02:00 in the owner's time zone, AgentDesk writes backups/agentdesk-YYYY-MM-DD.db and keeps the newest 14. If the laptop slept through 02:00 it catches up when it wakes. GET /api/backups lists them and POST takes one now.
 
 ## Built so far
 
@@ -65,6 +65,7 @@ Artifacts on the message's task and earlier flow results now reach agents, alway
 49. AD-33: Create-issue flow
 50. AD-34: Daily-standup flow
 51. AD-76: Prompt-injection guard and approval for risky flows
+52. AD-35: Nightly SQLite backup to a local folder
 
 ## Run it
 
@@ -82,7 +83,7 @@ pytest -q                   # backend tests
 
 ### Settings
 
-Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`.
+Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`.
 
 Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
 
