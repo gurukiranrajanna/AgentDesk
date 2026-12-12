@@ -119,3 +119,16 @@ class KeyOut(Out):
     last4: str
     is_default: bool
     created_at: datetime
+
+
+class KeyTestError(Out):
+    code: str
+    message: str
+
+
+class KeyTestResult(Out):
+    """Outcome of the Test key action (AD-16). A failed test is a result, not an HTTP error."""
+
+    ok: bool
+    model: str | None = None
+    error: KeyTestError | None = None

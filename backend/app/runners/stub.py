@@ -18,6 +18,7 @@ class StubRunner:
     def __init__(self, replies: Iterable[Reply] = ()) -> None:
         self._replies: deque[Reply] = deque(replies)
         self.requests: list[RunRequest] = []
+        self.check_error: RunnerError | None = None
 
     def script(self, *replies: Reply) -> None:
         self._replies.extend(replies)
@@ -38,6 +39,11 @@ class StubRunner:
             model=STUB_MODEL,
             usage=Usage(input_tokens=_count(request), output_tokens=len(text.split())),
         )
+
+    def check(self) -> str:
+        if self.check_error is not None:
+            raise self.check_error
+        return STUB_MODEL
 
 
 def _chunks(text: str) -> list[str]:

@@ -8,7 +8,8 @@ from app.crypto import last4
 from app.deps import get_db
 from app.errors import not_found
 from app.models import LlmKey, User
-from app.schemas import KeyCreate, KeyOut
+from app.runners import RunnerError
+from app.schemas import KeyCreate, KeyOut, KeyTestError, KeyTestResult
 
 router = APIRouter(prefix="/api/keys", tags=["keys"])
 
@@ -55,6 +56,18 @@ def set_default(key_id: int, db: Session = Depends(get_db), user: User = Depends
     _make_default(db, user, key)
     db.commit()
     return key
+
+
+@router.post("/{key_id}/test", response_model=KeyTestResult)
+def test_key(key_id: int, request: Request, db: Session = Depends(get_db), user: User = Depends(require_owner)):
+    """One cheap provider call with this key (AD-16). The key itself never leaves the server."""
+    key = _get_key(db, user, key_id)
+    runner = request.app.state.runner_factory(request.app.state.cipher.decrypt(key.encrypted_key))
+    try:
+        model = runner.check()
+    except RunnerError as exc:
+        return KeyTestResult(ok=False, error=KeyTestError(code=exc.code, message=exc.message))
+    return KeyTestResult(ok=True, model=model)
 
 
 @router.delete("/{key_id}", status_code=204)

@@ -63,3 +63,7 @@ class AgentRunner(Protocol):
     def run(self, request: RunRequest, on_text: TextSink | None = None) -> RunResult:
         """Run one agent turn. If on_text is given, it receives the reply as it streams."""
         ...
+
+    def check(self) -> str:
+        """Make one cheap call that proves the key works. Returns the model name or raises RunnerError."""
+        ...

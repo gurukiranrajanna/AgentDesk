@@ -52,6 +52,13 @@ class ClaudeRunner:
             stop_reason=message.stop_reason or "end_turn",
         )
 
+    def check(self) -> str:
+        """Look up the model with this key (AD-16). It costs no tokens and proves the key can use it."""
+        try:
+            return self._client.models.retrieve(self.model).id
+        except anthropic.APIError as exc:
+            raise provider_error(exc) from None
+
 
 def provider_error(exc: anthropic.APIError) -> RunnerError:
     """Map SDK errors to stable codes. Most specific first; nothing from the response is echoed."""
