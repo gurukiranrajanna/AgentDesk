@@ -201,3 +201,15 @@ class SettingsOut(BaseModel):
     daily_spend_cap_usd: float | None
     timezone: str
     spend_today_usd: float
+
+
+class MemoryFactCreate(In):
+    content: str = Field(min_length=1, max_length=1000)
+
+
+class MemoryFactOut(Out):
+    id: int
+    project_id: int
+    content: str
+    source_message_id: int | None
+    created_at: datetime

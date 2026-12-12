@@ -16,7 +16,7 @@ from app.redact import redact
 from app.runners import RunnerError, RunRequest, Turn, Usage
 from app.runners.factory import RunnerFactory
 from app.templates import TEAM_RULES
-from app import owner_settings
+from app import memory, owner_settings
 from app.config import Settings
 from app.usage import record_usage, spend_today_micros
 
@@ -46,6 +46,7 @@ class ChatService:
         if message is None:
             return
         project = self.db.get(Project, message.project_id)
+        memory.save_from_message(self.db, message)  # AD-24
         queue: deque[tuple[Message, Agent, int]] = deque()
         self._enqueue(queue, project, message, route(self.db, project, message.content), depth=0)
 
@@ -142,6 +143,7 @@ class ChatService:
         run.status = "done"
         run.finished_at = utcnow()
         self.db.commit()
+        memory.save_from_message(self.db, reply)  # AD-24
         self.emit("run_done", {"run_id": run.id, "status": "done", "reply_message_id": reply.id, "error": ""})
         self.emit_message(reply)
         return reply
@@ -198,6 +200,7 @@ class ChatService:
         system = "\n\n".join(p for p in (frame, agent.system_prompt.strip()) if p)
         if TEAM_RULES not in system:
             system += "\n\n" + TEAM_RULES
+        system += "\n\n" + memory.prompt_section(self.db, project.id)
         return RunRequest(system=system, turns=self._turns(trigger, agent))
 
     def _turns(self, trigger: Message, agent: Agent) -> list[Turn]:
