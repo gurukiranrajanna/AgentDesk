@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-31-flow-url-allowlist` (AD-31, PR #45 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-32-flow-secret-header` (AD-32, PR #46 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-31: N8n webhook URL allowlist**
+**AD-32: Secret header on n8n webhook calls**
 
-Only https URLs on an allowlisted host can be called. Hosts match exactly, so look-alike hosts, subdomains, internal addresses and URLs with a user name or password are refused.
+Every webhook call sends X-AgentDesk-Flow-Secret over HTTPS, and no call is made until AGENTDESK_FLOW_SECRET (16+ characters) is set. The secret never appears in settings output or errors.
 
 ## Built so far
 
@@ -59,6 +59,7 @@ Only https URLs on an allowlisted host can be called. Hosts match exactly, so lo
 43. AD-23: Artifact states need owner approval
 44. AD-72: Flows table
 45. AD-31: N8n webhook URL allowlist
+46. AD-32: Secret header on n8n webhook calls
 
 ## Run it
 
@@ -76,7 +77,7 @@ pytest -q                   # backend tests
 
 ### Settings
 
-Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`.
+Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`.
 
 Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
 
