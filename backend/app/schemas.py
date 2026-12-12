@@ -301,3 +301,15 @@ class ArtifactDetail(ArtifactOut):
 
 
 TaskDetail.model_rebuild()
+
+
+class ApprovalOut(Out):
+    id: int
+    project_id: int
+    run_id: int | None
+    description: str
+    status: str
+    requested_by_agent_id: int | None
+    artifact_id: int | None
+    created_at: datetime
+    decided_at: datetime | None

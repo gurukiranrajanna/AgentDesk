@@ -16,7 +16,7 @@ from app.redact import redact
 from app.runners import RunnerError, RunRequest, Turn, Usage
 from app.runners.factory import RunnerFactory
 from app.templates import TEAM_RULES
-from app import memory, owner_settings
+from app import approvals, memory, owner_settings
 from app.config import Settings
 from app.usage import record_usage, spend_today_micros
 
@@ -149,9 +149,22 @@ class ChatService:
         run.finished_at = utcnow()
         self.db.commit()
         memory.save_from_message(self.db, reply)  # AD-24
+        self._approval_requests(reply, agent, run)  # AD-92
         self.emit("run_done", {"run_id": run.id, "status": "done", "reply_message_id": reply.id, "error": ""})
         self.emit_message(reply)
         return reply
+
+    def _approval_requests(self, reply: Message, agent: Agent, run: Run) -> None:
+        """AD-92: each "Approval needed:" line in a reply opens a pending approval and says so in chat."""
+        asks = approvals.approval_requests(reply.content)
+        if not asks:
+            return
+        for what in asks:
+            approval = approvals.request(self.db, agent.project_id, what, agent_id=agent.id, run_id=run.id)
+            self.db.commit()
+            self.emit("approval", {"id": approval.id, "project_id": approval.project_id,
+                                   "description": approval.description, "agent_id": agent.id})
+            self.system_message(agent.project_id, f"@{agent.handle} asks for your approval: {what}")
 
     def cap_message(self) -> str | None:
         """AD-80: a message to show when today's spend has reached the daily cap, else None."""
@@ -205,6 +218,7 @@ class ChatService:
         system = "\n\n".join(p for p in (frame, agent.system_prompt.strip()) if p)
         if TEAM_RULES not in system:
             system += "\n\n" + TEAM_RULES
+        system += "\n\n" + approvals.HOW_TO_ASK
         system += "\n\n" + memory.prompt_section(self.db, project.id)
         return RunRequest(system=system, turns=self._turns(trigger, agent))
 
