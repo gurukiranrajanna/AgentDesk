@@ -333,3 +333,58 @@ class ApprovalDecision(ApprovalOut):
     """The decided request, and the chat message that tells the agent (AD-27)."""
 
     follow_up_message_id: int | None = None
+
+
+# AD-120: flows a project can run as @flow:name.
+FLOW_NAME = r"^[a-z0-9][a-z0-9_-]{0,39}$"
+
+
+class FlowInput(In):
+    name: str = Field(pattern=r"^[a-z][a-z0-9_]{0,39}$")
+    description: str = Field(default="", max_length=200)
+    required: bool = True
+
+
+class FlowCreate(In):
+    name: str = Field(pattern=FLOW_NAME, description="Used as @flow:name in chat.")
+    webhook_url: str = Field(min_length=8, max_length=2000)
+    description: str = Field(default="", max_length=2000)
+    inputs: list[FlowInput] = Field(default_factory=list, max_length=10)
+    enabled: bool = True
+    needs_approval: bool = Field(default=True, description="Pause each run until the owner approves (AD-76).")
+
+    @field_validator("inputs")
+    @classmethod
+    def _unique_inputs(cls, value: list[FlowInput]) -> list[FlowInput]:
+        names = [i.name for i in value]
+        if len(names) != len(set(names)):
+            raise ValueError("input names must be unique")
+        return value
+
+
+class FlowUpdate(In):
+    webhook_url: str | None = Field(default=None, min_length=8, max_length=2000)
+    description: str | None = Field(default=None, max_length=2000)
+    inputs: list[FlowInput] | None = Field(default=None, max_length=10)
+    enabled: bool | None = None
+    needs_approval: bool | None = None
+
+    @field_validator("inputs")
+    @classmethod
+    def _unique_inputs(cls, value: list[FlowInput] | None) -> list[FlowInput] | None:
+        return FlowCreate._unique_inputs(value) if value else value
+
+
+class FlowOut(Out):
+    id: int
+    project_id: int
+    name: str
+    handle: str
+    webhook_url: str
+    description: str
+    inputs: list[FlowInput] = Field(validation_alias="input_list")
+    enabled: bool
+    needs_approval: bool
+    runnable: bool = True
+    problem: str = ""
+    created_at: datetime

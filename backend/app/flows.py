@@ -1,4 +1,5 @@
 """Saved n8n flows a project can run as @flow:name (AD-72)."""
+import re
 from urllib.parse import urlsplit
 
 from sqlalchemy import select
@@ -75,3 +76,24 @@ def webhook_headers(secret: str | None) -> dict[str, str]:
             f"(at least {MIN_SECRET_LENGTH} characters) in backend/.env and restart."
         )
     return {SECRET_HEADER: secret, "Content-Type": "application/json", "Accept": "application/json"}
+
+
+def read_inputs(flow: Flow, text: str) -> dict[str, str]:
+    """Pick the flow's inputs out of the message, written one per line as "name: value" (AD-120)."""
+    values: dict[str, str] = {}
+    missing: list[str] = []
+    for spec in flow.input_list:
+        name = str(spec.get("name", ""))
+        if not name:
+            continue
+        match = re.search(rf"^[ \t]*{re.escape(name)}[ \t]*:[ \t]*(.+?)[ \t]*$", text, re.MULTILINE | re.IGNORECASE)
+        if match:
+            values[name] = match.group(1)
+        elif spec.get("required", True):
+            missing.append(name)
+    if missing:
+        example = "\n".join(f"{m}: ..." for m in missing)
+        raise FlowUnavailable(
+            flow.name, f"it needs {', '.join(missing)}. Add a line for each, like:\n{example}"
+        )
+    return values

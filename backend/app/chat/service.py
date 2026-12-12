@@ -180,8 +180,10 @@ class ChatService:
             url = flows.check_url(flow.webhook_url, self.defaults.flow_allowed_hosts)
             secret = self.defaults.flow_secret.get_secret_value() if self.defaults.flow_secret else ""
             headers = flows.webhook_headers(secret)
+            payload = self._flow_payload(trigger, project, name)
+            payload["inputs"] = flows.read_inputs(flow, trigger.content)
             result = call_webhook(
-                url, self._flow_payload(trigger, project, name), headers,
+                url, payload, headers,
                 self.defaults.flow_timeout_seconds, transport=self.flow_transport,
             )
         except (flows.FlowUnavailable, flows.UrlNotAllowed, flows.FlowNotConfigured) as exc:

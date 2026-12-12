@@ -298,3 +298,17 @@ class Flow(Base):
     # A flow with a real-world effect waits for the owner's approval before each run (AD-76).
     needs_approval: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    @property
+    def handle(self) -> str:
+        return f"@flow:{self.name}"
+
+    @property
+    def input_list(self) -> list[dict]:
+        import json
+
+        try:
+            value = json.loads(self.inputs or "[]")
+        except ValueError:
+            return []
+        return value if isinstance(value, list) else []
