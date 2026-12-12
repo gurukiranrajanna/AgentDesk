@@ -15,9 +15,18 @@ class ClaudeRunner:
         model: str = DEFAULT_MODEL,
         max_tokens: int = 64000,
         effort: str = "medium",
+        timeout: float = 120.0,
+        max_retries: int = 2,
         client: anthropic.Anthropic | None = None,
     ) -> None:
-        self._client = client or anthropic.Anthropic(api_key=api_key)
+        # AD-95: a hard timeout on every call. The SDK retries transient failures
+        # (timeouts, 429, 5xx, dropped connections) up to max_retries with backoff.
+        limits = {"timeout": anthropic.Timeout(timeout, connect=min(timeout, 10.0)), "max_retries": max_retries}
+        if client is None:
+            client = anthropic.Anthropic(api_key=api_key, **limits)
+        else:
+            client = client.with_options(**limits)
+        self._client = client
         self.model = model
         self.max_tokens = max_tokens
         self.effort = effort

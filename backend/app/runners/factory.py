@@ -25,6 +25,8 @@ def make_runner_factory(settings: Settings) -> RunnerFactory:
             model=settings.llm_model,
             max_tokens=settings.llm_max_tokens,
             effort=settings.llm_effort,
+            timeout=settings.llm_timeout_seconds,
+            max_retries=settings.llm_max_retries,
         )
 
     return claude

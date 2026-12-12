@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     llm_model: str = "claude-opus-5-5"
     llm_max_tokens: int = 64000
     llm_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+    # Every provider call stops after this many seconds without progress (AD-95).
+    llm_timeout_seconds: float = 120.0
+    # Transient failures (timeouts, 429, 5xx, dropped connections) are retried this many times.
+    llm_max_retries: int = 2
 
 
 def check_required_secrets(settings: Settings) -> None:

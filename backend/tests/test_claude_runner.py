@@ -58,7 +58,7 @@ def test_refusal_is_an_error():
     ],
 )
 def test_provider_errors_map_to_stable_codes(status, kind, code):
-    runner = ClaudeRunner("unused", client=fake_client(lambda r: error_response(status, kind)))
+    runner = ClaudeRunner("unused", client=fake_client(lambda r: error_response(status, kind)), max_retries=0)
     with pytest.raises(RunnerError) as exc:
         runner.run(request())
     assert exc.value.code == code

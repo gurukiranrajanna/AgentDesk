@@ -57,7 +57,7 @@ def test_claude_check_uses_a_free_model_lookup():
 
 
 def test_claude_check_bad_key():
-    runner = ClaudeRunner("x", client=fake_client(lambda r: error_response(401, "authentication_error")))
+    runner = ClaudeRunner("x", client=fake_client(lambda r: error_response(401, "authentication_error")), max_retries=0)
     with pytest.raises(RunnerError) as exc:
         runner.check()
     assert exc.value.code == "bad_key"
