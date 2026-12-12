@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-127-flow-tests` (AD-127, PR #79 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-128-security-tests` (AD-128, PR #80 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-127: Tests for flows and the launcher**
+**AD-128: Security tests that fail when a control is removed**
 
-An acceptance module sends flow messages exactly as the launcher writes them and checks the result shows in chat, a timeout gives a clear error, and a flow that needs approval waits.
+backend/scripts/check_security_tests.py switches off 15 controls one at a time in a temporary copy and expects their tests to fail. It found that X-Frame-Options had no test of its own; the new acceptance module covers it, and now all 15 are guarded.
 
 ## Built so far
 
@@ -93,6 +93,7 @@ An acceptance module sends flow messages exactly as the launcher writes them and
 77. AD-125: Tests for tasks and the board
 78. AD-126: Tests for approvals
 79. AD-127: Tests for flows and the launcher
+80. AD-128: Security tests that fail when a control is removed
 
 ## Run it
 
@@ -130,4 +131,5 @@ npm run build      # type check and production build into dist/
 
 - `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
 - `TESTING.md` maps each testing ticket to its tests.
+- `python scripts/check_security_tests.py` (in `backend/`) checks that each security control has a test that fails without it.
 - CI runs the backend tests on every pull request.
