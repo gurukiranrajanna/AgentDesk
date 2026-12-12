@@ -5,6 +5,8 @@ import { api } from "./api";
 export const keys = {
   project: (pid: number) => ["project", pid] as const,
   agents: (pid: number) => ["project", pid, "agents"] as const,
+  artifacts: (pid: number) => ["project", pid, "artifacts"] as const,
+  artifact: (pid: number, id: number) => ["project", pid, "artifacts", id] as const,
 };
 
 export function useProjectId(): number {

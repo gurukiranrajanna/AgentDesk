@@ -7,6 +7,7 @@ import { LoginPage } from "@/pages/LoginPage";
 import { ProjectPage } from "@/pages/ProjectPage";
 import { ChatPage } from "@/pages/project/ChatPage";
 import { AgentsPage } from "@/pages/project/AgentsPage";
+import { ArtifactsPage } from "@/pages/project/ArtifactsPage";
 import { ProjectsPage } from "@/pages/ProjectsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 
@@ -25,6 +26,7 @@ export const routes: RouteObject[] = [
             element: <ProjectPage />,
             children: [
               { index: true, element: <ChatPage /> },
+              { path: "artifacts", element: <ArtifactsPage /> },
               { path: "agents", element: <AgentsPage /> },
             ],
           },

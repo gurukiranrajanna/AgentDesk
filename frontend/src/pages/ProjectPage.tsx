@@ -8,6 +8,7 @@ export { useProjectId } from "@/lib/hooks";
 
 const tabs = [
   { to: "", label: "Chat", end: true },
+  { to: "artifacts", label: "Artifacts" },
   { to: "agents", label: "Agents" },
 ];
 
