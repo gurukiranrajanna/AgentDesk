@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-34-daily-standup-flow` (AD-34, PR #50 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-76-injection-guard` (AD-76, PR #51 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-34: Daily-standup flow**
+**AD-76: Prompt-injection guard and approval for risky flows**
 
-@flow:daily-standup, run by the owner or by @scrum when asked for the standup, posts a summary of the board: done since yesterday, doing, waiting for review and up next.
+Artifacts on the message's task and earlier flow results now reach agents, always inside an untrusted-data block that can't be closed from inside, and every agent is told to treat those blocks as data. A document saying "ignore your instructions" triggers no handoff, approval or memory. A flow with needs_approval (the default) stays paused as a queued run with an approval card until the owner approves; a rejection never calls the webhook, and a flow turned off meanwhile doesn't run.
 
 ## Built so far
 
@@ -64,6 +64,7 @@ Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". 
 48. AD-120: Flow registry and list API
 49. AD-33: Create-issue flow
 50. AD-34: Daily-standup flow
+51. AD-76: Prompt-injection guard and approval for risky flows
 
 ## Run it
 
