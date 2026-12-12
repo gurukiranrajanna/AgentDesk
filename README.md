@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-10-unknown-handle` (AD-10, PR #26 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-9-delegation-limits` (AD-9, PR #27 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-10: Reply when an @handle matches nobody**
+**AD-9: Delegation depth and step limits**
 
-The chat gets a system message naming the unknown handle and listing the agents in the project, or saying the project has none yet.
+Handoffs (lines that start with an @mention in an agent's reply) are followed breadth first up to depth 3, and one owner message runs at most AGENTDESK_MAX_STEPS_PER_MESSAGE agents (default 12). Each stop posts a plain message saying how to carry on.
 
 ## Built so far
 
@@ -40,6 +40,7 @@ The chat gets a system message naming the unknown handle and listing the agents 
 24. AD-8: @mention parser and routing
 25. AD-11: Run log
 26. AD-10: Reply when an @handle matches nobody
+27. AD-9: Delegation depth and step limits
 
 ## Run it
 
@@ -57,7 +58,7 @@ pytest -q                   # backend tests
 
 ### Settings
 
-Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`.
+Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`.
 
 Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
 
