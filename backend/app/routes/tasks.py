@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.auth import require_owner
 from app.deps import get_db
 from app.errors import ApiError, not_found
-from app.models import Agent, Run, Task
+from app.models import Agent, Artifact, Run, Task
 from app.routes.projects import get_project
 from app.schemas import TaskCreate, TaskDetail, TaskOut, TaskStatus, TaskUpdate
 
@@ -56,7 +56,10 @@ def list_tasks(
 def read_task(project_id: int, task_id: int, db: Session = Depends(get_db)):
     task = get_task(db, project_id, task_id)
     runs = db.scalars(select(Run).where(Run.task_id == task.id).order_by(Run.id.desc()).limit(100)).all()
-    return TaskDetail.model_validate({**TaskOut.model_validate(task).model_dump(), "runs": runs})
+    artifacts = db.scalars(select(Artifact).where(Artifact.task_id == task.id).order_by(Artifact.id)).all()
+    return TaskDetail.model_validate(
+        {**TaskOut.model_validate(task).model_dump(), "runs": runs, "artifacts": artifacts}
+    )
 
 
 @router.post("", response_model=TaskOut, status_code=201)

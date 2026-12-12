@@ -249,6 +249,55 @@ class TaskOut(Out):
 
 
 class TaskDetail(TaskOut):
-    """One task with the agent runs that worked on it (AD-119)."""
+    """One task with the agent runs that worked on it (AD-119) and its artifacts (AD-93)."""
 
     runs: list[RunOut]
+    artifacts: list["ArtifactOut"] = []
+
+
+ArtifactKind = Literal["doc", "code"]
+ArtifactState = Literal["draft", "reviewed", "approved"]
+
+
+class ArtifactCreate(In):
+    title: str = Field(min_length=1, max_length=200)
+    kind: ArtifactKind = "doc"
+    task_id: int | None = Field(default=None, ge=1)
+    content: str = Field(default="", max_length=500_000)
+
+
+class ArtifactUpdate(In):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    task_id: int | None = Field(default=None, ge=1)
+
+
+class VersionCreate(In):
+    content: str = Field(max_length=500_000)
+
+
+class VersionOut(Out):
+    id: int
+    artifact_id: int
+    version_number: int
+    content: str
+    created_by_agent_id: int | None
+    created_at: datetime
+
+
+class ArtifactOut(Out):
+    id: int
+    project_id: int
+    task_id: int | None
+    title: str
+    kind: str
+    state: str
+    current_version_number: int | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ArtifactDetail(ArtifactOut):
+    content: str
+
+
+TaskDetail.model_rebuild()

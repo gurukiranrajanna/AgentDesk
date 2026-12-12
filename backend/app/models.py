@@ -231,6 +231,14 @@ class Artifact(Base):
 
     current_version: Mapped["ArtifactVersion | None"] = relationship(foreign_keys=[current_version_id], post_update=True)
 
+    @property
+    def current_version_number(self) -> int | None:
+        return self.current_version.version_number if self.current_version else None
+
+    @property
+    def content(self) -> str:
+        return self.current_version.content if self.current_version else ""
+
 
 class ArtifactVersion(Base):
     """One saved version of an artifact; earlier versions are never changed (AD-69)."""
