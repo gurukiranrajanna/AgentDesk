@@ -52,7 +52,12 @@ class ClaudeRunner:
             raise provider_error(exc) from None
 
         if message.stop_reason == "refusal":
-            raise RunnerError("refused", "The model declined to answer this message.")
+            raise RunnerError(
+                "refused",
+                "The model declined to answer this message.",
+                model=message.model,
+                usage=Usage(message.usage.input_tokens, message.usage.output_tokens),
+            )
         text = "".join(block.text for block in message.content if block.type == "text")
         return RunResult(
             text=text,

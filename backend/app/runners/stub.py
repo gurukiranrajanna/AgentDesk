@@ -19,6 +19,8 @@ class StubRunner:
         self._replies: deque[Reply] = deque(replies)
         self.requests: list[RunRequest] = []
         self.check_error: RunnerError | None = None
+        # Tests may set a real model name to exercise cost tracking (AD-85).
+        self.model = STUB_MODEL
 
     def script(self, *replies: Reply) -> None:
         self._replies.extend(replies)
@@ -36,14 +38,14 @@ class StubRunner:
                 on_text(word)
         return RunResult(
             text=text,
-            model=STUB_MODEL,
+            model=self.model,
             usage=Usage(input_tokens=_count(request), output_tokens=len(text.split())),
         )
 
     def check(self) -> str:
         if self.check_error is not None:
             raise self.check_error
-        return STUB_MODEL
+        return self.model
 
 
 def _chunks(text: str) -> list[str]:

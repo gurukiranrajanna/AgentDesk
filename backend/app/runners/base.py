@@ -50,10 +50,13 @@ class RunnerError(Exception):
     The message never includes the key or the provider's raw response.
     """
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(self, code: str, message: str, *, model: str = "", usage: Usage | None = None) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
+        # Set when the provider still billed the call, as with a refusal (AD-85).
+        self.model = model
+        self.usage = usage
 
 
 TextSink = Callable[[str], None]

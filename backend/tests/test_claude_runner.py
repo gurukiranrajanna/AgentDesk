@@ -44,6 +44,8 @@ def test_refusal_is_an_error():
     with pytest.raises(RunnerError) as exc:
         runner.run(request())
     assert exc.value.code == "refused"
+    # The refusal was still billed, so the error carries what the call used (AD-85).
+    assert exc.value.usage is not None and exc.value.model
 
 
 @pytest.mark.parametrize(

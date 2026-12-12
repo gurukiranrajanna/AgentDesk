@@ -169,3 +169,7 @@ class RunOut(Out):
     error: str
     started_at: datetime | None
     finished_at: datetime | None
+    model: str
+    tokens_in: int
+    tokens_out: int
+    cost_usd: float

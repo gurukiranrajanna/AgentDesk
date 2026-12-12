@@ -13,9 +13,10 @@ from app.crypto import KeyCipher
 from app.keys import key_for_project
 from app.models import Agent, Message, Project, Run, utcnow
 from app.redact import redact
-from app.runners import RunnerError, RunRequest, Turn
+from app.runners import RunnerError, RunRequest, Turn, Usage
 from app.runners.factory import RunnerFactory
 from app.templates import TEAM_RULES
+from app.usage import record_usage
 
 HISTORY_LIMIT = 30
 MAX_DEPTH = 3  # AD-9: the owner's message starts depth 0; handoffs stop at depth 3
@@ -115,8 +116,11 @@ class ChatService:
         try:
             result = self.runner_factory(api_key).run(self._request(trigger, agent, project), on_text=tokens)
         except RunnerError as exc:
+            if exc.usage is not None:  # a refusal is still billed
+                self._charge(run, key.id, exc.model, exc.usage)
             return self._fail(run, agent, exc.message)
 
+        self._charge(run, key.id, result.model, result.usage)
         text = redact(result.text, [api_key])
         reply = Message(project_id=agent.project_id, sender_type="agent", agent_id=agent.id, content=text)
         self.db.add(reply)
@@ -129,6 +133,14 @@ class ChatService:
         self.emit("run_done", {"run_id": run.id, "status": "done", "reply_message_id": reply.id, "error": ""})
         self.emit_message(reply)
         return reply
+
+    def _charge(self, run: Run, key_id: int, model: str, usage: Usage) -> None:
+        """AD-85: put the call's tokens and cost on the run, and log it for the daily cap (AD-73)."""
+        row = record_usage(self.db, model, usage.input_tokens, usage.output_tokens, run_id=run.id, llm_key_id=key_id)
+        run.model = model
+        run.tokens_in = row.tokens_in
+        run.tokens_out = row.tokens_out
+        run.cost_micros = row.cost_micros
 
     def emit_message(self, message: Message) -> None:
         self.emit("message", {

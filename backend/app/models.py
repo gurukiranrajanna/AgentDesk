@@ -118,9 +118,18 @@ class Run(Base):
     error: Mapped[str] = mapped_column(Text, default="")
     started_at: Mapped[datetime | None] = mapped_column(default=None)
     finished_at: Mapped[datetime | None] = mapped_column(default=None)
+    # What the model call used and cost (AD-85). Cost is in micro-dollars.
+    model: Mapped[str] = mapped_column(String(80), default="")
+    tokens_in: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_out: Mapped[int] = mapped_column(Integer, default=0)
+    cost_micros: Mapped[int] = mapped_column(Integer, default=0)
 
     message: Mapped[Message] = relationship(back_populates="runs", foreign_keys=[message_id])
     agent: Mapped[Agent | None] = relationship()
+
+    @property
+    def cost_usd(self) -> float:
+        return round((self.cost_micros or 0) / 1_000_000, 6)
 
 
 class UsageRecord(Base):

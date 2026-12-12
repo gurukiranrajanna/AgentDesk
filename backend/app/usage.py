@@ -30,10 +30,14 @@ PRICES: dict[str, Price] = {
     "claude-haiku-5-5": Price(0.10, 0.50),
     "claude-fable-5-2": Price(8.0, 40.0),
 }
+# The offline stub runner (AD-18) costs nothing.
+FREE_MODELS = {"stub"}
 FALLBACK_PRICE = max(PRICES.values(), key=lambda p: (p.output_per_mtok, p.input_per_mtok))
 
 
 def price_for(model: str) -> Price:
+    if model in FREE_MODELS:
+        return Price(0.0, 0.0)
     return PRICES.get(model, FALLBACK_PRICE)
 
 
