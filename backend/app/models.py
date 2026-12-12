@@ -275,3 +275,22 @@ class Approval(Base):
     artifact_id: Mapped[int | None] = mapped_column(ForeignKey("artifacts.id", ondelete="CASCADE"), default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     decided_at: Mapped[datetime | None] = mapped_column(default=None)
+
+
+class Flow(Base):
+    """A saved n8n webhook a project can run as @flow:name (AD-72)."""
+
+    __tablename__ = "flows"
+    __table_args__ = (UniqueConstraint("project_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(40))
+    webhook_url: Mapped[str] = mapped_column(String(2000))
+    enabled: Mapped[bool] = mapped_column(default=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    # Input names, as JSON text, shown in the launcher (AD-120).
+    inputs: Mapped[str] = mapped_column(Text, default="[]")
+    # A flow with a real-world effect waits for the owner's approval before each run (AD-76).
+    needs_approval: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
