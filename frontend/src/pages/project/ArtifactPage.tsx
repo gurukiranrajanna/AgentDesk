@@ -3,9 +3,10 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { keys, useAgents, useProjectId } from "@/lib/hooks";
-import type { ArtifactDetail, ArtifactVersion } from "@/lib/types";
+import type { ArtifactVersion } from "@/lib/types";
 import { cn, formatTime } from "@/lib/utils";
 import { ArtifactStateBadge } from "@/components/ArtifactStateBadge";
+import { ArtifactActions } from "@/components/ArtifactActions";
 import { Button } from "@/components/ui/button";
 import { Card, ErrorNote } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/input";
@@ -59,7 +60,7 @@ export function ArtifactPage() {
             </Link>
           )}
         </div>
-        <ArtifactActions artifact={a} onChanged={refresh} />
+        <ArtifactActions artifact={a} />
         {draft !== null ? (
           <div className="space-y-2">
             <Textarea
@@ -119,11 +120,6 @@ export function ArtifactPage() {
       />
     </div>
   );
-}
-
-/** Buttons that move the artifact between states; filled in by AD-106. */
-export function ArtifactActions(_: { artifact: ArtifactDetail; onChanged: () => void }) {
-  return null;
 }
 
 function VersionHistory({
