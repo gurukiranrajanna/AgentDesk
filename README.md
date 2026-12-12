@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-17-agent-runner` (AD-17, PR #19 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-18-stub-runner` (AD-18, PR #20 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-17: AgentRunner interface and Claude runner**
+**AD-18: Stub runner for offline tests**
 
-An AgentRunner interface takes an agent's system prompt and the conversation, streams the reply, and returns the text with token usage. ClaudeRunner implements it with the owner's key on claude-opus-5-5 through the official anthropic SDK.
+A StubRunner answers with scripted replies (text, a function, or an error) and then echoes the last message. AGENTDESK_RUNNER=stub makes the whole app work offline, and the test suite always uses it.
 
 ## Built so far
 
@@ -33,6 +33,7 @@ An AgentRunner interface takes an agent's system prompt and the conversation, st
 17. AD-15: BYO LLM key encrypted at rest
 18. AD-83: Redact secrets from logs and run records
 19. AD-17: AgentRunner interface and Claude runner
+20. AD-18: Stub runner for offline tests
 
 ## Run it
 
@@ -50,7 +51,9 @@ pytest -q                   # backend tests
 
 ### Settings
 
-Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`.
+Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`.
+
+Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
 
 ## More
 
