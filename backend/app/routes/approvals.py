@@ -9,7 +9,7 @@ from app import approvals
 from app.auth import require_owner
 from app.deps import get_db
 from app.errors import conflict, not_found
-from app.chat.service import dispatch
+from app.chat.service import ChatService, dispatch, resume_flow
 from app.models import Agent, Approval, Artifact, Message, Run
 from app.routes.projects import get_project
 from app.schemas import ApprovalDecision, ApprovalOut
@@ -92,8 +92,24 @@ def _apply_to_artifact(db: Session, approval: Approval) -> None:
         db.commit()
 
 
+def _flow_run(db: Session, approval: Approval) -> Run | None:
+    run = db.get(Run, approval.run_id) if approval.run_id else None
+    return run if run is not None and run.kind == "flow" else None
+
+
 def _respond(db: Session, approval: Approval, request: Request, background: BackgroundTasks) -> ApprovalDecision:
     _apply_to_artifact(db, approval)
+    flow_run = _flow_run(db, approval)
+    if flow_run is not None:
+        # AD-76: a paused flow runs only after approval; a rejection closes it without calling the webhook.
+        state = request.app.state
+        if approval.status == "approved":
+            background.add_task(resume_flow, state, flow_run.id)
+        else:
+            ChatService(db, state.runner_factory, state.cipher, defaults=state.settings).reject_flow(flow_run.id)
+        return ApprovalDecision.model_validate(
+            {**ApprovalOut.model_validate(approval).model_dump(), "follow_up_message_id": None}
+        )
     follow_up = _tell_agent(db, approval)
     if follow_up is not None and approval.status == "approved":
         request.app.state.streams.open(follow_up.id)
