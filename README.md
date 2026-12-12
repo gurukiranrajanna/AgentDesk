@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-106-artifact-approve-reject` (AD-106, PR #66 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-78-task-board` (AD-78, PR #67 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-106: Approve or reject artifacts**
+**AD-78: Task board**
 
-Reviewed artifacts have Approve and Reject buttons on the artifact page and on board cards. Approving moves it to approved; rejecting sends it back to draft.
+The Board tab has To Do, In Progress, In Review and Done columns. Cards move by drag and drop or with a status menu, and show their owner and artifacts.
 
 ## Built so far
 
@@ -80,6 +80,7 @@ Reviewed artifacts have Approve and Reject buttons on the artifact page and on b
 64. AD-105: Artifact list
 65. AD-25: Artifact viewer with versions
 66. AD-106: Approve or reject artifacts
+67. AD-78: Task board
 
 ## Run it
 
