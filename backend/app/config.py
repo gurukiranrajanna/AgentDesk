@@ -1,13 +1,42 @@
-"""Settings, read from environment variables prefixed AGENTDESK_."""
+"""Settings, read from environment variables prefixed AGENTDESK_.
+
+Secrets come from the environment only (AD-77). They are SecretStr so they
+never print in logs, reprs or tracebacks.
+"""
 from functools import lru_cache
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REQUIRED_SECRETS = {
+    "master_key": "AGENTDESK_MASTER_KEY",
+    "session_secret": "AGENTDESK_SESSION_SECRET",
+}
+
+
+class MissingSecretError(RuntimeError):
+    """Raised at startup when a required secret is not set."""
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="AGENTDESK_", env_file=".env", extra="ignore")
 
     database_url: str = "sqlite:///./agentdesk.db"
+    master_key: SecretStr | None = None
+    session_secret: SecretStr | None = None
+
+
+def check_required_secrets(settings: Settings) -> None:
+    missing = [env for field, env in REQUIRED_SECRETS.items() if not _value(getattr(settings, field))]
+    if missing:
+        raise MissingSecretError(
+            "AgentDesk cannot start: set " + ", ".join(missing) + " in the environment or in backend/.env. "
+            "See backend/.env.example for how to generate them."
+        )
+
+
+def _value(secret: SecretStr | None) -> str:
+    return secret.get_secret_value().strip() if secret else ""
 
 
 @lru_cache

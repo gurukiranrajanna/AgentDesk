@@ -17,3 +17,29 @@ def session(db_url):
     db = Database(db_url)
     with db.SessionLocal() as s:
         yield s
+
+
+TEST_MASTER_KEY = "YWdlbnRkZXNrLXRlc3QtbWFzdGVyLWtleS0zMmJ5dGU="  # test only
+TEST_SESSION_SECRET = "test-session-secret-not-for-real-use"
+
+
+@pytest.fixture
+def settings(db_url):
+    from app.config import Settings
+
+    return Settings(database_url=db_url, master_key=TEST_MASTER_KEY, session_secret=TEST_SESSION_SECRET)
+
+
+@pytest.fixture
+def app(settings):
+    from app.main import create_app
+
+    return create_app(settings)
+
+
+@pytest.fixture
+def client(app):
+    from fastapi.testclient import TestClient
+
+    with TestClient(app, base_url="http://127.0.0.1:8000") as c:
+        yield c
