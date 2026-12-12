@@ -60,9 +60,18 @@ def setup(body: OwnerSetup, request: Request, response: Response, db: Session = 
 
 @router.post("/login", response_model=Me)
 def login(body: Credentials, request: Request, response: Response, db: Session = Depends(get_db)):
+    limiter = request.app.state.login_limiter
+    key = request.client.host if request.client else "local"
+    wait = limiter.retry_after(key)
+    if wait:
+        raise ApiError(
+            429, "too_many_attempts", f"Too many failed sign-ins. Try again in {wait // 60 + 1} minutes."
+        ).with_headers({"Retry-After": str(wait)})
     user = db.scalar(select(User).where(User.email == body.email.lower()))
     if user is None or not verify_password(body.password, user.password_hash):
+        limiter.record_failure(key)
         raise ApiError(401, "bad_credentials", "The email or password is wrong.")
+    limiter.record_success(key)
     _start_session(request, response, user)
     return user
 
