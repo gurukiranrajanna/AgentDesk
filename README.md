@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-7-chat-thread` (AD-7, PR #59 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-101-streamed-replies` (AD-101, PR #60 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-7: Project chat thread**
+**AD-101: Streamed agent replies in chat**
 
-The Chat tab shows the project's messages, newest at the bottom, with Show older messages for paging. Enter sends and Shift+Enter adds a line.
+After sending, each agent's reply appears word by word as it is written, then becomes a normal message. A failed run stays visible with its reason until dismissed.
 
 ## Built so far
 
@@ -73,6 +73,7 @@ The Chat tab shows the project's messages, newest at the bottom, with Show older
 57. AD-99: Agent editor
 58. AD-100: Add starter team button
 59. AD-7: Project chat thread
+60. AD-101: Streamed agent replies in chat
 
 ## Run it
 
