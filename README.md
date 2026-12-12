@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-98-project-list` (AD-98, PR #56 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-99-agent-editor` (AD-99, PR #57 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-98: Project list page**
+**AD-99: Agent editor**
 
-The home page lists projects and can create, rename and delete them. Deleting asks to confirm first.
+The Agents tab lists a project's agents and can add, edit and remove them, with name, handle, colour and instructions. A taken handle shows the API's message under the Handle field.
 
 ## Built so far
 
@@ -70,6 +70,7 @@ The home page lists projects and can create, rename and delete them. Deleting as
 54. AD-96: Frontend project setup
 55. AD-97: Login and first-run setup page
 56. AD-98: Project list page
+57. AD-99: Agent editor
 
 ## Run it
 
