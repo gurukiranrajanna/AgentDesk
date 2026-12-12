@@ -12,3 +12,4 @@ acceptance sentence end to end through the HTTP API. The focused unit tests for 
 | AD-121 | Every @ form and both limits have a passing test | `acceptance/test_ad121_routing.py`, `test_mentions.py`, `test_delegation_limits.py`, `test_unknown_handle.py` |
 | AD-122 | All four project actions, duplicate handle rejection and the five starter agents | `acceptance/test_ad122_projects_agents.py`, `test_projects_api.py`, `test_agents_api.py`, `test_starter_template.py` |
 | AD-123 | Every reply has a run record, paging returns the right pages, bad input returns the standard error | `acceptance/test_ad123_runs_history_errors.py`, `test_run_log.py`, `test_messages_api.py`, `test_error_format.py`, `test_validation.py` |
+| AD-124 | An approval moves an artifact from reviewed to approved; earlier versions are never changed | `acceptance/test_ad124_artifacts.py`, `test_artifact_*.py`; frontend `ArtifactsPage.test.tsx`, `ArtifactPage.test.tsx`, `ArtifactActions.test.tsx` |
