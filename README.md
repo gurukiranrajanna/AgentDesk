@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-105-artifact-list` (AD-105, PR #64 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-25-artifact-viewer` (AD-25, PR #65 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-105: Artifact list**
+**AD-25: Artifact viewer with versions**
 
-The Artifacts tab lists the project's artifacts with kind, version, last update and state, and filters by state.
+An artifact page shows the current text, its state and task, and the version history. Older versions open read-only and can be restored; editing saves a new version.
 
 ## Built so far
 
@@ -78,6 +78,7 @@ The Artifacts tab lists the project's artifacts with kind, version, last update 
 62. AD-103: LLM key entry in Settings
 63. AD-104: Flow launcher
 64. AD-105: Artifact list
+65. AD-25: Artifact viewer with versions
 
 ## Run it
 
