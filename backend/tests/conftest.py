@@ -43,3 +43,14 @@ def client(app):
 
     with TestClient(app, base_url="http://127.0.0.1:8000") as c:
         yield c
+
+
+OWNER = {"email": "owner@example.com", "password": "correct horse battery"}
+
+
+@pytest.fixture
+def owner_client(client):
+    """A client signed in as the owner."""
+    r = client.post("/api/auth/setup", json=OWNER)
+    assert r.status_code == 201, r.text
+    return client
