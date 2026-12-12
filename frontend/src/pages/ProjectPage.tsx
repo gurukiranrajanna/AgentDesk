@@ -2,6 +2,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import { useAgents, useProject, useProjectId } from "@/lib/hooks";
 import { AgentBadge } from "@/components/AgentBadge";
 import { useFlows } from "@/components/FlowLauncher";
+import { ProjectHeader } from "@/components/ProjectHeader";
 import { ErrorNote } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +28,6 @@ export function ProjectPage() {
   return (
     <div className="flex h-full">
       <aside aria-label="Project sidebar" className="w-60 shrink-0 space-y-4 overflow-auto border-r border-border p-4">
-        <h2 className="truncate font-semibold">{project.data.name}</h2>
         <section aria-labelledby="sidebar-agents">
           <h3 id="sidebar-agents" className="mb-1 text-xs font-medium uppercase text-muted-foreground">
             Agents
@@ -58,6 +58,7 @@ export function ProjectPage() {
         </section>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
+        <ProjectHeader project={project.data} />
         <nav aria-label="Project sections" className="flex gap-1 border-b border-border px-4">
           {tabs.map((t) => (
             <NavLink
