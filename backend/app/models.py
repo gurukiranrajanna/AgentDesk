@@ -17,6 +17,7 @@ RUN_STATUSES = ("queued", "running", "done", "failed")
 TASK_STATUSES = ("todo", "in_progress", "in_review", "done")
 ARTIFACT_KINDS = ("doc", "code")
 ARTIFACT_STATES = ("draft", "reviewed", "approved")
+APPROVAL_STATUSES = ("pending", "approved", "rejected")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -252,3 +253,21 @@ class ArtifactVersion(Base):
     content: Mapped[str] = mapped_column(Text)
     created_by_agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class Approval(Base):
+    """Something an agent or flow wants the owner to sign off (AD-71)."""
+
+    __tablename__ = "approvals"
+    __table_args__ = (CheckConstraint(_in("status", APPROVAL_STATUSES), name="status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"), default=None)
+    description: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)
+    requested_by_agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), default=None)
+    # Set when approving moves an artifact to approved (AD-23).
+    artifact_id: Mapped[int | None] = mapped_column(ForeignKey("artifacts.id", ondelete="CASCADE"), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(default=None)
