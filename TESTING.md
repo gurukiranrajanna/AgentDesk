@@ -19,3 +19,18 @@ acceptance sentence end to end through the HTTP API. The focused unit tests for 
 | AD-128 | Each control has a test that fails when the control is removed | `scripts/check_security_tests.py` (switches off 15 controls one by one and expects their tests to fail), `acceptance/test_ad128_security.py`, the `test_*` module named after each control |
 | AD-129 | A run after the cap is refused with a chat message; a new cap applies on the next run | `acceptance/test_ad129_spend_cap.py`, `test_spend_cap.py`, `test_settings_api.py`, `test_run_usage_cost.py`; frontend `SpendCap.test.tsx` |
 | AD-130 | The suite runs offline with the stub runner; a slow provider call stops at the timeout | `acceptance/test_ad130_runner_streaming.py`, `test_stub_runner.py`, `test_sse_stream.py`, `test_llm_timeouts.py`, `test_claude_runner.py`; frontend `ChatStream.test.tsx` |
+| AD-131 | The software-team demo runs end to end on the laptop | `frontend/e2e/v1-demo.spec.ts` (Playwright) |
+
+## End-to-end browser test (AD-131)
+
+```
+cd frontend
+npx playwright install chromium   # once
+npm run e2e
+```
+
+The test starts its own backend (`frontend/e2e/backend.sh`: stub runner, a throwaway database in a temporary
+folder, secrets made up for the run) on port 8765 and a dev server on port 5174, so it doesn't touch your real
+database or keys and needs no Claude key. It walks through the demo: create the owner account, add a key,
+create a project, add the starter team, chat with @ceo, approve the request, approve an artifact, move a task
+to Done and sign out. Set `AGENTDESK_PYTHON` if your Python with the backend installed isn't `python3`.
