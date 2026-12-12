@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-120-flow-registry` (AD-120, PR #48 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-33-create-issue-flow` (AD-33, PR #49 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-120: Flow registry and list API**
+**AD-33: Create-issue flow**
 
-/api/projects/{id}/flows lists the flows the project can run now, with each one's @flow handle and inputs, and nothing from other projects; include_unavailable=true also shows turned-off or non-allowlisted flows with the reason. Create, edit, turn off and delete are there too. Inputs are read from the message as lines like "title: ...", and a missing required input is explained in chat.
+n8n/create-issue.json is an n8n workflow that checks the secret header, opens a GitHub issue from the title and body inputs and replies with its number and link. POST .../flows/starter/create-issue adds it to a project. It needs approval before each run (AD-76).
 
 ## Built so far
 
@@ -62,6 +62,7 @@ Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". 
 46. AD-32: Secret header on n8n webhook calls
 47. AD-30: N8n webhook call in wait-for-result mode
 48. AD-120: Flow registry and list API
+49. AD-33: Create-issue flow
 
 ## Run it
 
@@ -85,4 +86,5 @@ Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
 
 ## More
 
+- `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
 - CI runs the backend tests on every pull request.
