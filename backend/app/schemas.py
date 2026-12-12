@@ -42,6 +42,8 @@ class ProjectCreate(In):
 class ProjectUpdate(In):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
+    # Point the project at one of the owner's keys; null goes back to the default key.
+    llm_key_id: int | None = None
 
 
 class ProjectOut(Out):
@@ -97,4 +99,23 @@ class AgentOut(Out):
     handle: str
     colour: str
     system_prompt: str
+    created_at: datetime
+
+
+PROVIDERS = ("anthropic",)
+
+
+class KeyCreate(In):
+    provider: str = Field(default="anthropic", pattern="^(" + "|".join(PROVIDERS) + ")$")
+    api_key: str = Field(min_length=8, max_length=500, repr=False)
+    is_default: bool = True
+
+
+class KeyOut(Out):
+    """What the browser sees: never the key, only its last four characters."""
+
+    id: int
+    provider: str
+    last4: str
+    is_default: bool
     created_at: datetime

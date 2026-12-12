@@ -23,10 +23,12 @@ def test_secrets_never_print(settings):
 
 
 def test_secrets_are_read_from_environment(monkeypatch, db_url):
-    monkeypatch.setenv("AGENTDESK_MASTER_KEY", "from-env")
+    from tests.conftest import TEST_MASTER_KEY
+
+    monkeypatch.setenv("AGENTDESK_MASTER_KEY", TEST_MASTER_KEY)
     monkeypatch.setenv("AGENTDESK_SESSION_SECRET", "also-env")
     s = Settings(database_url=db_url, _env_file=None)
-    assert s.master_key.get_secret_value() == "from-env"
+    assert s.master_key.get_secret_value() == TEST_MASTER_KEY
     create_app(s)
 
 

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.auth import require_owner
 from app.deps import get_db
 from app.errors import not_found
-from app.models import Project
+from app.models import LlmKey, Project
 from app.schemas import ProjectCreate, ProjectOut, ProjectUpdate
 
 router = APIRouter(prefix="/api/projects", tags=["projects"], dependencies=[Depends(require_owner)])
@@ -40,7 +40,13 @@ def read_project(project_id: int, db: Session = Depends(get_db)):
 @router.patch("/{project_id}", response_model=ProjectOut)
 def update_project(project_id: int, body: ProjectUpdate, db: Session = Depends(get_db)):
     project = get_project(db, project_id)
-    for field, value in body.model_dump(exclude_unset=True).items():
+    changes = body.model_dump(exclude_unset=True)
+    if "llm_key_id" in changes:
+        key_id = changes.pop("llm_key_id")
+        if key_id is not None and db.get(LlmKey, key_id) is None:
+            raise not_found("Key", key_id)
+        project.llm_key_id = key_id
+    for field, value in changes.items():
         if value is not None:
             setattr(project, field, value)
     db.commit()

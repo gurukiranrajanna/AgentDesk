@@ -3,9 +3,10 @@ from fastapi import FastAPI
 
 from app.config import Settings, check_required_secrets, get_settings
 from app import csrf, errors, headers, security_net
+from app.crypto import KeyCipher
 from app.db import Database
 from app.ratelimit import LoginLimiter
-from app.routes import agents, auth, health, projects
+from app.routes import agents, auth, health, keys, projects
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -14,6 +15,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="AgentDesk", version="0.1.0")
     app.state.settings = settings
     app.state.db = Database(settings.database_url)
+    app.state.cipher = KeyCipher(settings.master_key.get_secret_value())
     app.state.login_limiter = LoginLimiter()
     security_net.install(app, settings.cors_origins)
     errors.install(app)
@@ -23,4 +25,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(projects.router)
     app.include_router(agents.router)
+    app.include_router(keys.router)
     return app
