@@ -90,6 +90,10 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
     # The task this message is about, if the owner chose one (AD-119).
     task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"), index=True, default=None)
+    # Set on the chat message that shows an approval card (AD-27).
+    approval_id: Mapped[int | None] = mapped_column(
+        ForeignKey("approvals.id", ondelete="SET NULL", use_alter=True), default=None
+    )
 
     agent: Mapped[Agent | None] = relationship()
     runs: Mapped[list["Run"]] = relationship(

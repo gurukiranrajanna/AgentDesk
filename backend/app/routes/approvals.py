@@ -1,7 +1,7 @@
 """Approval requests: list them and let the owner approve or reject (AD-92)."""
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
@@ -9,9 +9,10 @@ from app import approvals
 from app.auth import require_owner
 from app.deps import get_db
 from app.errors import conflict, not_found
-from app.models import Approval
+from app.chat.service import dispatch
+from app.models import Agent, Approval, Message, Run
 from app.routes.projects import get_project
-from app.schemas import ApprovalOut
+from app.schemas import ApprovalDecision, ApprovalOut
 
 router = APIRouter(tags=["approvals"], dependencies=[Depends(require_owner)])
 
@@ -58,11 +59,45 @@ def _decide(db: Session, approval_id: int, status: str) -> Approval:
     return approval
 
 
-@router.post("/api/approvals/{approval_id}/approve", response_model=ApprovalOut)
-def approve(approval_id: int, db: Session = Depends(get_db)):
-    return _decide(db, approval_id, "approved")
+def _tell_agent(db: Session, approval: Approval) -> Message | None:
+    """AD-27: the owner's decision goes into the chat as the owner's message.
+
+    An approval mentions the agent that asked, so it carries on; nothing it asked for ran before this.
+    A rejection mentions nobody, so no agent runs, but the agents see it in the chat history.
+    """
+    agent = db.get(Agent, approval.requested_by_agent_id) if approval.requested_by_agent_id else None
+    if agent is None:
+        return None
+    run = db.get(Run, approval.run_id) if approval.run_id else None
+    if approval.status == "approved":
+        content = f"@{agent.handle} Approved: {approval.description}. Go ahead."
+    else:
+        content = f"Rejected {agent.name}'s request: {approval.description}. Don't go ahead with it."
+    message = Message(
+        project_id=approval.project_id, sender_type="user", content=content,
+        task_id=run.task_id if run else None, approval_id=approval.id,
+    )
+    db.add(message)
+    db.commit()
+    return message
 
 
-@router.post("/api/approvals/{approval_id}/reject", response_model=ApprovalOut)
-def reject(approval_id: int, db: Session = Depends(get_db)):
-    return _decide(db, approval_id, "rejected")
+def _respond(db: Session, approval: Approval, request: Request, background: BackgroundTasks) -> ApprovalDecision:
+    follow_up = _tell_agent(db, approval)
+    if follow_up is not None and approval.status == "approved":
+        request.app.state.streams.open(follow_up.id)
+        background.add_task(dispatch, request.app.state, follow_up.id)
+    return ApprovalDecision.model_validate(
+        {**ApprovalOut.model_validate(approval).model_dump(),
+         "follow_up_message_id": follow_up.id if follow_up else None}
+    )
+
+
+@router.post("/api/approvals/{approval_id}/approve", response_model=ApprovalDecision)
+def approve(approval_id: int, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
+    return _respond(db, _decide(db, approval_id, "approved"), request, background)
+
+
+@router.post("/api/approvals/{approval_id}/reject", response_model=ApprovalDecision)
+def reject(approval_id: int, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
+    return _respond(db, _decide(db, approval_id, "rejected"), request, background)

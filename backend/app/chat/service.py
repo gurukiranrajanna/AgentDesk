@@ -164,7 +164,9 @@ class ChatService:
             self.db.commit()
             self.emit("approval", {"id": approval.id, "project_id": approval.project_id,
                                    "description": approval.description, "agent_id": agent.id})
-            self.system_message(agent.project_id, f"@{agent.handle} asks for your approval: {what}")
+            self.system_message(
+                agent.project_id, f"@{agent.handle} asks for your approval: {what}", approval_id=approval.id
+            )
 
     def cap_message(self) -> str | None:
         """AD-80: a message to show when today's spend has reached the daily cap, else None."""
@@ -195,6 +197,7 @@ class ChatService:
         self.emit("message", {
             "id": message.id, "project_id": message.project_id, "sender_type": message.sender_type,
             "agent_id": message.agent_id, "content": message.content, "created_at": message.created_at.isoformat(),
+            "task_id": message.task_id, "approval_id": message.approval_id,
         })
 
     def _fail(self, run: Run, agent: Agent, error: str) -> None:
@@ -206,8 +209,8 @@ class ChatService:
         self.system_message(agent.project_id, f"@{agent.handle} could not reply: {error}")
         return None
 
-    def system_message(self, project_id: int, content: str) -> Message:
-        message = Message(project_id=project_id, sender_type="system", content=content)
+    def system_message(self, project_id: int, content: str, approval_id: int | None = None) -> Message:
+        message = Message(project_id=project_id, sender_type="system", content=content, approval_id=approval_id)
         self.db.add(message)
         self.db.commit()
         self.emit_message(message)

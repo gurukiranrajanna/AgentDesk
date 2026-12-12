@@ -149,6 +149,7 @@ class MessageOut(Out):
     content: str
     created_at: datetime
     task_id: int | None
+    approval_id: int | None
 
 
 class MessagePage(BaseModel):
@@ -313,3 +314,9 @@ class ApprovalOut(Out):
     artifact_id: int | None
     created_at: datetime
     decided_at: datetime | None
+
+
+class ApprovalDecision(ApprovalOut):
+    """The decided request, and the chat message that tells the agent (AD-27)."""
+
+    follow_up_message_id: int | None = None
