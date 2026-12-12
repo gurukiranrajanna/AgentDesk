@@ -20,14 +20,22 @@ export function AgentsPage() {
   return (
     <div className="grid gap-6 p-6 lg:grid-cols-[1fr_1.2fr]">
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <h1 className="text-lg font-semibold">Agents</h1>
-          <Button size="sm" onClick={() => setEditing("new")}>
-            New agent
-          </Button>
+          <div className="flex gap-2">
+            <StarterTeamButton />
+            <Button size="sm" onClick={() => setEditing("new")}>
+              New agent
+            </Button>
+          </div>
         </div>
         <ErrorNote error={agents.error} />
-        {agents.data?.length === 0 && <EmptyState title="No agents yet">Add one to call it with @handle in chat.</EmptyState>}
+        {agents.data?.length === 0 && (
+          <EmptyState title="No agents yet">
+            Add one to call it with @handle in chat, or add the starter team: a CEO, CTO, software engineer, tester and
+            scrum master.
+          </EmptyState>
+        )}
         <ul className="space-y-2">
           {agents.data?.map((a) => (
             <li key={a.id}>
@@ -53,6 +61,31 @@ export function AgentsPage() {
         />
       )}
     </div>
+  );
+}
+
+/** One click adds the software starter team; agents whose handle exists already stay as they are (AD-100). */
+export function StarterTeamButton() {
+  const pid = useProjectId();
+  const client = useQueryClient();
+  const [note, setNote] = useState("");
+  const add = useMutation({
+    mutationFn: () => api.agents.starter(pid),
+    onSuccess: (created) => {
+      setNote(created.length ? `Added ${created.map((a) => "@" + a.handle).join(", ")}.` : "The starter team is already here.");
+      client.invalidateQueries({ queryKey: keys.agents(pid) });
+      client.invalidateQueries({ queryKey: ["project", pid, "summary"] });
+    },
+  });
+  return (
+    <span className="flex items-center gap-2">
+      <span role="status" className="text-xs text-muted-foreground">
+        {add.isError ? (add.error as Error).message : note}
+      </span>
+      <Button size="sm" variant="outline" onClick={() => add.mutate()} disabled={add.isPending}>
+        Add starter team
+      </Button>
+    </span>
   );
 }
 

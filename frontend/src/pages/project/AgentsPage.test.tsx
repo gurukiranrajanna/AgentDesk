@@ -102,3 +102,29 @@ describe("agent list and editor (AD-99)", () => {
     expect(await screen.findByText("No agents yet")).toBeInTheDocument();
   });
 });
+
+describe("starter team button (AD-100)", () => {
+  it("adds the starter team in one click and lists it", async () => {
+    const team = ["ceo", "cto", "se1", "tester", "scrum"].map((h, i) => agent({ id: 20 + i, handle: h, name: h.toUpperCase() }));
+    const { calls, setList } = setup([], {
+      "POST /api/projects/1/agents/starter/software-team": () => {
+        setList(team);
+        return team;
+      },
+    });
+    renderApp("/projects/1/agents");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add starter team" }));
+    expect(await screen.findByRole("button", { name: "Edit SCRUM" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Added @ceo, @cto, @se1, @tester, @scrum.");
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  });
+
+  it("says so when the team is already there", async () => {
+    setup([agent({ handle: "ceo", name: "CEO" })], { "POST /api/projects/1/agents/starter/software-team": [] });
+    renderApp("/projects/1/agents");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add starter team" }));
+    expect(await screen.findByText("The starter team is already here.")).toBeInTheDocument();
+  });
+});
