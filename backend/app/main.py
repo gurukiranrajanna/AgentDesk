@@ -13,7 +13,7 @@ from app.db import Database
 from app.ratelimit import LoginLimiter
 from app.redact import install_logging_filter
 from app.runners.factory import make_runner_factory
-from app.routes import agents, approvals, artifacts, auth, backups, flows, health, keys, memory, messages, projects, runs, settings as settings_routes, tasks
+from app.routes import agents, approvals, artifacts, auth, backups, flows, health, keys, memory, messages, projects, runs, settings as settings_routes, summary, tasks
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -46,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(approvals.router)
     app.include_router(flows.router)
     app.include_router(backups.router)
+    app.include_router(summary.router)
     return app
 
 

@@ -401,3 +401,18 @@ class BackupOut(BaseModel):
     name: str
     day: str
     size_bytes: int
+
+
+class KeyStatus(BaseModel):
+    status: Literal["set", "missing"]
+    last4: str | None = None
+    source: Literal["project", "default"] | None = None
+
+
+class ProjectSummary(BaseModel):
+    project_id: int
+    agents: int
+    open_tasks: int
+    approvals_waiting: int
+    model: str
+    key: KeyStatus
