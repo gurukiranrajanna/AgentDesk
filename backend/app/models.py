@@ -15,6 +15,8 @@ SENDER_TYPES = ("user", "agent", "system")
 RUN_KINDS = ("agent", "flow")
 RUN_STATUSES = ("queued", "running", "done", "failed")
 TASK_STATUSES = ("todo", "in_progress", "in_review", "done")
+ARTIFACT_KINDS = ("doc", "code")
+ARTIFACT_STATES = ("draft", "reviewed", "approved")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -202,3 +204,23 @@ class Task(Base):
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 
     owner: Mapped[Agent | None] = relationship()
+
+
+class Artifact(Base):
+    """A document or piece of code the team produces (AD-22). Versions are kept separately (AD-69)."""
+
+    __tablename__ = "artifacts"
+    __table_args__ = (
+        CheckConstraint(_in("kind", ARTIFACT_KINDS), name="kind"),
+        CheckConstraint(_in("state", ARTIFACT_STATES), name="state"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    # One task can have many artifacts; an artifact belongs to at most one task.
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"), index=True, default=None)
+    title: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(10), default="doc")
+    state: Mapped[str] = mapped_column(String(10), default="draft")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
