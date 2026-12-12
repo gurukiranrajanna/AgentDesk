@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-9-delegation-limits` (AD-9, PR #27 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-91-sse-streaming` (AD-91, PR #28 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-9: Delegation depth and step limits**
+**AD-91: Stream agent replies over SSE**
 
-Handoffs (lines that start with an @mention in an agent's reply) are followed breadth first up to depth 3, and one owner message runs at most AGENTDESK_MAX_STEPS_PER_MESSAGE agents (default 12). Each stop posts a plain message saying how to carry on.
+GET /api/projects/{id}/messages/{message_id}/stream sends run, token, run_done and message events as agents work, replays what was missed on reconnect, and ends with done.
 
 ## Built so far
 
@@ -41,6 +41,7 @@ Handoffs (lines that start with an @mention in an agent's reply) are followed br
 25. AD-11: Run log
 26. AD-10: Reply when an @handle matches nobody
 27. AD-9: Delegation depth and step limits
+28. AD-91: Stream agent replies over SSE
 
 ## Run it
 
