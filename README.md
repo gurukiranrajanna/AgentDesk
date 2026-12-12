@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-22-artifact-model` (AD-22, PR #37 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-69-artifact-versions` (AD-69, PR #38 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-22: Artifact model**
+**AD-69: Artifact versions table**
 
-An artifact is a doc or code item in a project, optionally on one task, that starts as a draft and moves draft to reviewed to approved (or back to draft).
+Every save adds a numbered version (unique per artifact) with its content and the agent that saved it, and becomes the current version. Earlier versions stay readable.
 
 ## Built so far
 
@@ -51,6 +51,7 @@ An artifact is a doc or code item in a project, optionally on one task, that sta
 35. AD-26: Task model
 36. AD-119: Task API for the board and detail
 37. AD-22: Artifact model
+38. AD-69: Artifact versions table
 
 ## Run it
 
