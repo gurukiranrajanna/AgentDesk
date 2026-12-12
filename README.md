@@ -13,3 +13,15 @@ pip install -e ".[dev]"
 alembic upgrade head     # builds the SQLite database from migrations
 pytest -q
 ```
+
+## Frontend
+
+React, TypeScript, Vite and Tailwind, in `frontend/`. Start the backend on `127.0.0.1:8000` first; the dev server forwards `/api` to it, so the session cookie stays on one origin.
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://127.0.0.1:5173
+npm test           # unit and component tests (Vitest)
+npm run build      # type check and production build into dist/
+```
