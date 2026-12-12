@@ -2,7 +2,7 @@
 from fastapi import FastAPI
 
 from app.config import Settings, check_required_secrets, get_settings
-from app import csrf, errors, security_net
+from app import csrf, errors, headers, security_net
 from app.db import Database
 from app.ratelimit import LoginLimiter
 from app.routes import auth, health
@@ -18,6 +18,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     security_net.install(app, settings.cors_origins)
     errors.install(app)
     csrf.install(app)
+    headers.install(app)
     app.include_router(health.router)
     app.include_router(auth.router)
     return app
