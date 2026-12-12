@@ -25,6 +25,9 @@ export function SignOutButton() {
 export function TopNav() {
   return (
     <>
+      <Link to="/approvals" className="rounded-md px-3 py-1.5 text-sm hover:bg-muted">
+        Approvals
+      </Link>
       <Link to="/settings" className="rounded-md px-3 py-1.5 text-sm hover:bg-muted">
         Settings
       </Link>

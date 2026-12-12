@@ -13,6 +13,7 @@ import { TaskPage } from "@/pages/project/TaskPage";
 import { ArtifactPage } from "@/pages/project/ArtifactPage";
 import { ProjectsPage } from "@/pages/ProjectsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
+import { ApprovalsPage } from "@/pages/ApprovalsPage";
 
 export const routes: RouteObject[] = [
   { path: "/login", element: <LoginPage /> },
@@ -24,6 +25,7 @@ export const routes: RouteObject[] = [
         children: [
           { path: "/", element: <ProjectsPage /> },
           { path: "/settings", element: <SettingsPage /> },
+          { path: "/approvals", element: <ApprovalsPage /> },
           {
             path: "/projects/:projectId",
             element: <ProjectPage />,

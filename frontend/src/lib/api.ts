@@ -148,6 +148,7 @@ export const api = {
       post<T.ArtifactStateResult>(`${p(pid)}/artifacts/${id}/state`, { state }),
   },
   approvals: {
+    all: (status?: T.ApprovalStatus) => get<T.Approval[]>(`/api/approvals${query({ status })}`),
     list: (pid: number, status?: T.ApprovalStatus) =>
       get<T.Approval[]>(`${p(pid)}/approvals${query({ status })}`),
     approve: (id: number) => post<T.Approval>(`/api/approvals/${id}/approve`),
