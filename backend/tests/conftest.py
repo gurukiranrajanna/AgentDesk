@@ -53,4 +53,5 @@ def owner_client(client):
     """A client signed in as the owner."""
     r = client.post("/api/auth/setup", json=OWNER)
     assert r.status_code == 201, r.text
+    client.headers["X-CSRF-Token"] = client.cookies.get("agentdesk_csrf")
     return client

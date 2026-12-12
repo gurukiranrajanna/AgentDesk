@@ -47,6 +47,7 @@ def test_login_and_logout(owner_client):
     assert bad.status_code == 401 and bad.json()["error"]["code"] == "bad_credentials"
     ok = owner_client.post("/api/auth/login", json=OWNER)
     assert ok.status_code == 200
+    owner_client.headers["X-CSRF-Token"] = owner_client.cookies.get("agentdesk_csrf")
     assert owner_client.get("/api/auth/me").status_code == 200
 
 

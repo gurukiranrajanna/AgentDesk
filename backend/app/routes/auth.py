@@ -4,6 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import sessions
+from app.csrf import CSRF_COOKIE
 from app.auth import current_session, require_owner
 from app.deps import get_db
 from app.errors import ApiError
@@ -25,6 +26,10 @@ def _start_session(request: Request, response: Response, user: User) -> None:
         samesite="strict",
         secure=False,  # V1 is plain http on 127.0.0.1
         path="/",
+    )
+    # Readable by the web app so it can echo the token in X-CSRF-Token (AD-81).
+    response.set_cookie(
+        CSRF_COOKIE, data.csrf, max_age=sessions.MAX_AGE_SECONDS, httponly=False, samesite="strict", path="/"
     )
 
 
@@ -65,6 +70,7 @@ def login(body: Credentials, request: Request, response: Response, db: Session =
 @router.post("/logout", status_code=204)
 def logout(response: Response):
     response.delete_cookie(sessions.COOKIE_NAME, path="/")
+    response.delete_cookie(CSRF_COOKIE, path="/")
     response.status_code = 204
     return response
 
