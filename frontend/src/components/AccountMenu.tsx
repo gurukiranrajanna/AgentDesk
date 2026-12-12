@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { authKey } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -19,5 +19,16 @@ export function SignOutButton() {
     <Button variant="ghost" size="sm" onClick={() => signOut.mutate()} disabled={signOut.isPending}>
       Sign out
     </Button>
+  );
+}
+
+export function TopNav() {
+  return (
+    <>
+      <Link to="/settings" className="rounded-md px-3 py-1.5 text-sm hover:bg-muted">
+        Settings
+      </Link>
+      <SignOutButton />
+    </>
   );
 }

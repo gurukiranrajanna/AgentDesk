@@ -1,13 +1,14 @@
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { createBrowserRouter, createMemoryRouter, RouterProvider, type RouteObject } from "react-router-dom";
 import { AppShell } from "@/components/AppShell";
-import { SignOutButton } from "@/components/AccountMenu";
+import { TopNav } from "@/components/AccountMenu";
 import { RequireOwner } from "@/lib/auth";
 import { LoginPage } from "@/pages/LoginPage";
 import { ProjectPage } from "@/pages/ProjectPage";
 import { ChatPage } from "@/pages/project/ChatPage";
 import { AgentsPage } from "@/pages/project/AgentsPage";
 import { ProjectsPage } from "@/pages/ProjectsPage";
+import { SettingsPage } from "@/pages/SettingsPage";
 
 export const routes: RouteObject[] = [
   { path: "/login", element: <LoginPage /> },
@@ -15,9 +16,10 @@ export const routes: RouteObject[] = [
     element: <RequireOwner />,
     children: [
       {
-        element: <AppShell actions={<SignOutButton />} />,
+        element: <AppShell actions={<TopNav />} />,
         children: [
           { path: "/", element: <ProjectsPage /> },
+          { path: "/settings", element: <SettingsPage /> },
           {
             path: "/projects/:projectId",
             element: <ProjectPage />,
