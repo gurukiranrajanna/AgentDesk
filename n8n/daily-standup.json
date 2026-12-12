@@ -1,0 +1,52 @@
+{
+  "name": "AgentDesk: daily-standup",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agentdesk-daily-standup",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b2e1d7ef-0002-4c0e-9a7e-000000000001",
+      "name": "AgentDesk webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "agentdesk-daily-standup",
+      "credentials": {
+        "httpHeaderAuth": { "name": "AgentDesk flow secret" }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const body = $input.first().json.body || {};\nconst board = Array.isArray(body.board) ? body.board : [];\nconst label = { done: 'Done since yesterday', in_progress: 'Doing', in_review: 'Waiting for review', todo: 'Up next' };\nconst lines = [`Standup for ${body.project || 'the project'}`];\nfor (const status of ['done', 'in_progress', 'in_review', 'todo']) {\n  const tasks = board.filter((t) => t.status === status);\n  if (!tasks.length) continue;\n  lines.push('', `${label[status]}:`);\n  for (const t of tasks) lines.push(`- ${t.title}${t.owner ? ` (${t.owner})` : ''}`);\n}\nif (lines.length === 1) lines.push('', 'The board is empty.');\nreturn [{ json: { text: lines.join('\\n') } }];"
+      },
+      "id": "b2e1d7ef-0002-4c0e-9a7e-000000000002",
+      "name": "Write the summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [260, 0]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { text: $json.text } }}",
+        "options": {}
+      },
+      "id": "b2e1d7ef-0002-4c0e-9a7e-000000000003",
+      "name": "Reply to AgentDesk",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [520, 0]
+    }
+  ],
+  "connections": {
+    "AgentDesk webhook": { "main": [[{ "node": "Write the summary", "type": "main", "index": 0 }]] },
+    "Write the summary": { "main": [[{ "node": "Reply to AgentDesk", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}

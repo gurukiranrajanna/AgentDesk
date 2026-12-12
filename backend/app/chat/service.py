@@ -182,6 +182,8 @@ class ChatService:
             headers = flows.webhook_headers(secret)
             payload = self._flow_payload(trigger, project, name)
             payload["inputs"] = flows.read_inputs(flow, trigger.content)
+            if flow.send_board:
+                payload["board"] = flows.board(self.db, project.id)
             result = call_webhook(
                 url, payload, headers,
                 self.defaults.flow_timeout_seconds, transport=self.flow_transport,

@@ -42,7 +42,8 @@ SOFTWARE_TEAM = [
         "handle": "scrum",
         "colour": "#EADCF8",
         "system_prompt": "You are the scrum master. You keep the task board current, run the daily standup summary, "
-        "and flag blockers. Summarise in short bullet points: done, doing, blocked.",
+        "and flag blockers. Summarise in short bullet points: done, doing, blocked. When asked for the standup, "
+        "start a line with @flow:daily-standup to post the board summary, if the project has that flow.",
     },
 ]
 

@@ -297,6 +297,8 @@ class Flow(Base):
     inputs: Mapped[str] = mapped_column(Text, default="[]")
     # A flow with a real-world effect waits for the owner's approval before each run (AD-76).
     needs_approval: Mapped[bool] = mapped_column(default=True)
+    # AD-34: include the task board in the payload (the standup reads it).
+    send_board: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
     @property

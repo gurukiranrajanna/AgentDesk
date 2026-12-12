@@ -27,6 +27,7 @@ AgentDesk calls the workflow's webhook over HTTPS, sends the shared secret in th
 | Flow | File | What it does | How to call it |
 |---|---|---|---|
 | create-issue | `create-issue.json` | Opens a GitHub issue and replies with its number and link. | `@flow:create-issue` then lines `title: ...` and `body: ...` |
+| daily-standup | `daily-standup.json` | Turns the task board into a standup summary: done since yesterday, doing, waiting for review, up next. | `@flow:daily-standup`, or ask `@scrum` for the standup |
 
 Flows that change something outside AgentDesk, like create-issue, wait for your approval
 before each run.

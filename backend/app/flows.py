@@ -5,7 +5,9 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Flow
+from datetime import timedelta
+
+from app.models import Flow, Task, utcnow
 
 
 class FlowUnavailable(Exception):
@@ -97,3 +99,14 @@ def read_inputs(flow: Flow, text: str) -> dict[str, str]:
             flow.name, f"it needs {', '.join(missing)}. Add a line for each, like:\n{example}"
         )
     return values
+
+
+def board(db: Session, project_id: int) -> list[dict]:
+    """The task board for a standup: open tasks, plus tasks finished in the last day (AD-34)."""
+    since = utcnow() - timedelta(days=1)
+    rows = db.scalars(select(Task).where(Task.project_id == project_id).order_by(Task.id)).all()
+    return [
+        {"title": t.title, "status": t.status, "owner": f"@{t.owner.handle}" if t.owner else None}
+        for t in rows
+        if t.status != "done" or (t.updated_at and t.updated_at >= since)
+    ]

@@ -71,7 +71,7 @@ def create_flow(
     flow = Flow(
         project_id=project_id, name=body.name, webhook_url=_url(body.webhook_url, settings),
         description=body.description, inputs=json.dumps([i.model_dump() for i in body.inputs]),
-        enabled=body.enabled, needs_approval=body.needs_approval,
+        enabled=body.enabled, needs_approval=body.needs_approval, send_board=body.send_board,
     )
     db.add(flow)
     try:
@@ -99,6 +99,7 @@ def add_starter_flow(
         FlowCreate(
             name=template, webhook_url=body.webhook_url, description=spec["description"],
             inputs=[FlowInput(**i) for i in spec["inputs"]], needs_approval=spec["needs_approval"],
+            send_board=spec.get("send_board", False),
         ),
         db, settings,
     )
@@ -125,6 +126,8 @@ def update_flow(
         flow.enabled = body.enabled
     if body.needs_approval is not None:
         flow.needs_approval = body.needs_approval
+    if body.send_board is not None:
+        flow.send_board = body.send_board
     db.commit()
     return _out(flow, settings)
 

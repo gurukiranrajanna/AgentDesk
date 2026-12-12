@@ -11,4 +11,12 @@ STARTER_FLOWS: dict[str, dict] = {
         "needs_approval": True,  # it changes something outside AgentDesk (AD-76)
         "workflow_file": "n8n/create-issue.json",
     },
+    "daily-standup": {
+        "description": "Post a standup summary of the task board: done since yesterday, doing, waiting for "
+        "review and up next. @scrum runs it when asked for the standup.",
+        "inputs": [],
+        "needs_approval": False,  # it only reads the board and replies in chat
+        "send_board": True,
+        "workflow_file": "n8n/daily-standup.json",
+    },
 }

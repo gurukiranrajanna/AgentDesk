@@ -352,6 +352,7 @@ class FlowCreate(In):
     inputs: list[FlowInput] = Field(default_factory=list, max_length=10)
     enabled: bool = True
     needs_approval: bool = Field(default=True, description="Pause each run until the owner approves (AD-76).")
+    send_board: bool = Field(default=False, description="Send the task board with each call (AD-34).")
 
     @field_validator("inputs")
     @classmethod
@@ -368,6 +369,7 @@ class FlowUpdate(In):
     inputs: list[FlowInput] | None = Field(default=None, max_length=10)
     enabled: bool | None = None
     needs_approval: bool | None = None
+    send_board: bool | None = None
 
     @field_validator("inputs")
     @classmethod
@@ -389,6 +391,7 @@ class FlowOut(Out):
     inputs: list[FlowInput] = Field(validation_alias="input_list")
     enabled: bool
     needs_approval: bool
+    send_board: bool = False
     runnable: bool = True
     problem: str = ""
     created_at: datetime
