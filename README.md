@@ -2,14 +2,34 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
+> **Work in progress.** This README describes branch `AD-67-core-tables` (AD-67, PR #2 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
-## Backend
+## What this branch adds
+
+**AD-67: Core tables for projects, agents, messages and runs**
+
+projects, agents, messages and runs exist as in the AD-75 schema. A handle is unique within a project, and deleting a project removes its agents, messages and runs.
+
+## Built so far
+
+1. AD-21: Alembic migrations setup with backend skeleton
+2. AD-67: Core tables for projects, agents, messages and runs
+
+## Run it
+
+### Backend
 
 ```bash
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-alembic upgrade head     # builds the SQLite database from migrations
-pytest -q
+alembic upgrade head        # builds the SQLite database from migrations
+uvicorn app.main:create_app --factory --host 127.0.0.1   # http://127.0.0.1:8000
+pytest -q                   # backend tests
 ```
+
+## More
+
+- CI runs the backend tests on every pull request.
