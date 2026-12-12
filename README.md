@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-108-project-header` (AD-108, PR #71 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-79-spend-cap-settings` (AD-79, PR #72 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-108: Project header with counts and model**
+**AD-79: Daily spend cap in Settings**
 
-The header shows agents, open tasks and approvals waiting, plus the model and which key is in use, or a link to add one. The counts update when a task moves or an approval is decided.
+Settings shows today's spend against the cap and lets you change the cap (empty means no cap) and the time zone. The page shows the saved value straight away.
 
 ## Built so far
 
@@ -85,6 +85,7 @@ The header shows agents, open tasks and approvals waiting, plus the model and wh
 69. AD-28: Approvals list
 70. AD-107: Flows in the project sidebar
 71. AD-108: Project header with counts and model
+72. AD-79: Daily spend cap in Settings
 
 ## Run it
 
