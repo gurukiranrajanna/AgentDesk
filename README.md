@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-81-csrf-protection` (AD-81, PR #9 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-82-login-rate-limit` (AD-82, PR #10 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-81: CSRF protection for state-changing requests**
+**AD-82: Login rate limiting**
 
-Every state-changing /api request with a session must send X-CSRF-Token matching the token sealed in the session, or gets 403 csrf_failed.
+Five failed sign-ins in 15 minutes lock sign-in for 15 minutes with 429 too_many_attempts and a Retry-After header.
 
 ## Built so far
 
@@ -23,6 +23,7 @@ Every state-changing /api request with a session must send X-CSRF-Token matching
 7. AD-86: Health check endpoint
 8. AD-19: Owner login with hashed password and session cookie
 9. AD-81: CSRF protection for state-changing requests
+10. AD-82: Login rate limiting
 
 ## Run it
 
