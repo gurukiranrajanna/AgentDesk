@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     flow_allowed_hosts: list[str] = []
     # AD-32: sent as a header on every webhook call so the flow can refuse callers without it.
     flow_secret: SecretStr | None = None
+    # AD-30: how long to wait for a flow's result before giving up.
+    flow_timeout_seconds: float = 60.0
 
 
 def check_required_secrets(settings: Settings) -> None:

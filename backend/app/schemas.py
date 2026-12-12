@@ -179,6 +179,7 @@ class RunOut(Out):
     tokens_out: int
     cost_usd: float
     task_id: int | None
+    flow_id: int | None = None
 
 
 def _known_zone(value: str) -> str:

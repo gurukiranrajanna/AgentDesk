@@ -135,6 +135,10 @@ class Run(Base):
     cost_micros: Mapped[int] = mapped_column(Integer, default=0)
     # The task the run worked on, taken from the owner's message (AD-119).
     task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"), index=True, default=None)
+    # The flow a flow run called (AD-30).
+    flow_id: Mapped[int | None] = mapped_column(
+        ForeignKey("flows.id", ondelete="SET NULL", use_alter=True), index=True, default=None
+    )
 
     message: Mapped[Message] = relationship(back_populates="runs", foreign_keys=[message_id])
     agent: Mapped[Agent | None] = relationship()

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.chat.events import MessageStream
-from app.chat.routing import AgentTarget, Target, UnknownTarget, route
+from app.chat.routing import AgentTarget, FlowTarget, Target, UnknownTarget, route
 from app.crypto import KeyCipher
 from app.keys import key_for_project
 from app.models import Agent, Message, Project, Run, utcnow
@@ -16,7 +16,8 @@ from app.redact import redact
 from app.runners import RunnerError, RunRequest, Turn, Usage
 from app.runners.factory import RunnerFactory
 from app.templates import TEAM_RULES
-from app import approvals, memory, owner_settings
+from app import approvals, flows, memory, owner_settings
+from app.flow_client import FlowCallError, call_webhook
 from app.config import Settings
 from app.usage import record_usage, spend_today_micros
 
@@ -36,6 +37,7 @@ class ChatService:
     defaults: "Settings | None" = None
     capped: bool = False
     task_id: int | None = None
+    flow_transport: object | None = None  # AD-30: an httpx transport; None means the real network
 
     def emit(self, name: str, data: dict) -> None:
         if self.stream is not None:
@@ -49,7 +51,7 @@ class ChatService:
         project = self.db.get(Project, message.project_id)
         self.task_id = message.task_id  # AD-119: runs and replies for this message belong to its task
         memory.save_from_message(self.db, message)  # AD-24
-        queue: deque[tuple[Message, Agent, int]] = deque()
+        queue: deque[tuple[Message, Agent | str, int]] = deque()
         self._enqueue(queue, project, message, route(self.db, project, message.content), depth=0)
 
         steps = 0
@@ -63,6 +65,9 @@ class ChatService:
                 )
                 return
             steps += 1
+            if isinstance(agent, str):
+                self.run_flow(trigger, agent, depth)  # a flow's result never hands off further
+                continue
             reply = self.run_agent(trigger, agent, depth)
             if self.capped:
                 return  # AD-80: one refusal message, and nothing else runs today
@@ -89,6 +94,8 @@ class ChatService:
         for target in targets:
             if isinstance(target, AgentTarget):
                 queue.append((trigger, target.agent, depth))
+            elif isinstance(target, FlowTarget):
+                queue.append((trigger, target.name, depth))
 
     def unknown_handles(self, project: Project, unknown: list[UnknownTarget]) -> Message:
         """AD-10: an @ that matches nothing gets a reply naming it, never a silent drop."""
@@ -153,6 +160,66 @@ class ChatService:
         self.emit("run_done", {"run_id": run.id, "status": "done", "reply_message_id": reply.id, "error": ""})
         self.emit_message(reply)
         return reply
+
+    def run_flow(self, trigger: Message, name: str, depth: int) -> Message | None:
+        """AD-30: call a flow's webhook, wait for the result and post it in chat. Always leaves a run record."""
+        project = self.db.get(Project, trigger.project_id)
+        run = Run(
+            message_id=trigger.id, kind="flow", depth=depth, task_id=self.task_id,
+            status="running", input=redact(trigger.content), started_at=utcnow(),
+        )
+        self.db.add(run)
+        self.db.commit()
+        self.emit("run", {"run_id": run.id, "agent_id": None, "handle": f"flow:{name}", "depth": depth})
+        secret = ""
+        try:
+            flow = flows.launchable(self.db, project.id, name)
+            run.flow_id = flow.id
+            if self.defaults is None:
+                raise flows.FlowNotConfigured("Flows aren't set up on this AgentDesk.")
+            url = flows.check_url(flow.webhook_url, self.defaults.flow_allowed_hosts)
+            secret = self.defaults.flow_secret.get_secret_value() if self.defaults.flow_secret else ""
+            headers = flows.webhook_headers(secret)
+            result = call_webhook(
+                url, self._flow_payload(trigger, project, name), headers,
+                self.defaults.flow_timeout_seconds, transport=self.flow_transport,
+            )
+        except (flows.FlowUnavailable, flows.UrlNotAllowed, flows.FlowNotConfigured) as exc:
+            return self._fail_flow(run, name, exc.reason if isinstance(exc, flows.FlowUnavailable) else str(exc))
+        except FlowCallError as exc:
+            return self._fail_flow(run, name, exc.message)
+
+        text = redact(result.text, [secret])
+        reply = Message(
+            project_id=project.id, sender_type="system", content=f"@flow:{name} finished:\n\n{text}",
+            task_id=self.task_id,
+        )
+        self.db.add(reply)
+        self.db.flush()
+        run.reply_message_id = reply.id
+        run.output = text
+        run.status = "done"
+        run.finished_at = utcnow()
+        self.db.commit()
+        self.emit("run_done", {"run_id": run.id, "status": "done", "reply_message_id": reply.id, "error": ""})
+        self.emit_message(reply)
+        return reply
+
+    def _flow_payload(self, trigger: Message, project: Project, name: str) -> dict:
+        by = f"@{trigger.agent.handle}" if trigger.sender_type == "agent" and trigger.agent else "owner"
+        return {
+            "flow": name, "project_id": project.id, "project": project.name, "message_id": trigger.id,
+            "task_id": self.task_id, "requested_by": by, "text": trigger.content,
+        }
+
+    def _fail_flow(self, run: Run, name: str, error: str) -> None:
+        run.status = "failed"
+        run.error = error
+        run.finished_at = utcnow()
+        self.db.commit()
+        self.emit("run_done", {"run_id": run.id, "status": "failed", "reply_message_id": None, "error": error})
+        self.system_message(run.message.project_id, f"@flow:{name} could not run: {error}")
+        return None
 
     def _approval_requests(self, reply: Message, agent: Agent, run: Run) -> None:
         """AD-92: each "Approval needed:" line in a reply opens a pending approval and says so in chat."""
@@ -266,6 +333,7 @@ def dispatch(state, message_id: int) -> None:
             ChatService(
                 db, state.runner_factory, state.cipher,
                 max_steps=state.settings.max_steps_per_message, stream=stream, defaults=state.settings,
+                flow_transport=getattr(state, "flow_transport", None),
             ).handle(message_id)
     finally:
         stream.close()

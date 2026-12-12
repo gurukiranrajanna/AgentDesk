@@ -23,6 +23,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.login_limiter = LoginLimiter()
     app.state.runner_factory = make_runner_factory(settings)  # AD-17/AD-18
     app.state.streams = StreamHub()  # AD-91
+    app.state.flow_transport = None  # AD-30: tests swap in a fake n8n
     security_net.install(app, settings.cors_origins)
     errors.install(app)
     csrf.install(app)
