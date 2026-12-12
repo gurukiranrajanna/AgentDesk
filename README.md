@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-93-artifact-api` (AD-93, PR #39 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-71-approvals-table` (AD-71, PR #40 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-93: Artifact save and versioning API**
+**AD-71: Approvals table**
 
-Create an artifact with its first version, save edits as new versions, list and read versions, and list a project's artifacts with their state (filter by task or state). An edit sends the artifact back to draft. Task detail lists its artifacts.
+An approvals table holds each request's description, status (pending, approved, rejected), the asking agent, its run, an optional artifact and when it was decided. A pending request is decided once and only once, even if two decisions race.
 
 ## Built so far
 
@@ -53,6 +53,7 @@ Create an artifact with its first version, save edits as new versions, list and 
 37. AD-22: Artifact model
 38. AD-69: Artifact versions table
 39. AD-93: Artifact save and versioning API
+40. AD-71: Approvals table
 
 ## Run it
 
