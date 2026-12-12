@@ -56,3 +56,22 @@ def check_url(url: str, allowed_hosts: list[str]) -> str:
             "Add the host to AGENTDESK_FLOW_ALLOWED_HOSTS to allow it."
         )
     return url.strip()
+
+
+SECRET_HEADER = "X-AgentDesk-Flow-Secret"
+MIN_SECRET_LENGTH = 16
+
+
+class FlowNotConfigured(RuntimeError):
+    """Flows can't be called until the shared secret is set (AD-32)."""
+
+
+def webhook_headers(secret: str | None) -> dict[str, str]:
+    """Headers for every webhook call. Refuses to build them without a usable secret."""
+    secret = (secret or "").strip()
+    if len(secret) < MIN_SECRET_LENGTH:
+        raise FlowNotConfigured(
+            "Flows need a shared secret before they can run. Set AGENTDESK_FLOW_SECRET "
+            f"(at least {MIN_SECRET_LENGTH} characters) in backend/.env and restart."
+        )
+    return {SECRET_HEADER: secret, "Content-Type": "application/json", "Accept": "application/json"}

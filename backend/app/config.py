@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     owner_timezone: str = "UTC"
     # AD-31: hosts a flow webhook may live on, e.g. ["n8n.example.com"]. Empty means no flow can be called.
     flow_allowed_hosts: list[str] = []
+    # AD-32: sent as a header on every webhook call so the flow can refuse callers without it.
+    flow_secret: SecretStr | None = None
 
 
 def check_required_secrets(settings: Settings) -> None:
