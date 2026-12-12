@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api } from "@/lib/api";
 import { useAgents, useProjectId } from "@/lib/hooks";
@@ -6,6 +6,7 @@ import { addMessage, messagesKey, useMessageStream, type LiveRun } from "@/lib/s
 import type { Agent, Message, MessagePage } from "@/lib/types";
 import { formatTime } from "@/lib/utils";
 import { AgentBadge } from "@/components/AgentBadge";
+import { RunLog } from "@/components/RunLog";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorNote } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/input";
@@ -49,7 +50,9 @@ export function ChatPage() {
         )}
         <ol aria-label="Messages" className="space-y-3">
           {messages.map((m) => (
-            <MessageItem key={m.id} message={m} agent={m.agent_id ? byId.get(m.agent_id) : undefined} />
+            <MessageItem key={m.id} message={m} agent={m.agent_id ? byId.get(m.agent_id) : undefined}>
+              {m.sender_type === "user" && <MessageRuns pid={pid} messageId={m.id} agents={byId} />}
+            </MessageItem>
           ))}
         </ol>
         {stream.live.length > 0 && (
@@ -66,7 +69,7 @@ export function ChatPage() {
   );
 }
 
-export function MessageItem({ message, agent }: { message: Message; agent?: Agent }) {
+export function MessageItem({ message, agent, children }: { message: Message; agent?: Agent; children?: React.ReactNode }) {
   const who =
     message.sender_type === "user" ? (
       <span className="text-xs font-medium">You</span>
@@ -89,7 +92,40 @@ export function MessageItem({ message, agent }: { message: Message; agent?: Agen
         </time>
       </div>
       <p className="whitespace-pre-wrap break-words text-sm">{message.content}</p>
+      {children}
     </li>
+  );
+}
+
+/** The runs one message started, loaded when opened (AD-102). */
+function MessageRuns({ pid, messageId, agents }: { pid: number; messageId: number; agents: Map<number, Agent> }) {
+  const [open, setOpen] = useState(false);
+  const runs = useQuery({
+    queryKey: ["project", pid, "runs", { messageId }],
+    queryFn: () => api.runs.list(pid, messageId),
+    enabled: open,
+  });
+  return (
+    <div className="mt-2">
+      <button
+        type="button"
+        className="text-xs text-muted-foreground underline-offset-2 hover:underline"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {open ? "Hide run log" : "Run log"}
+      </button>
+      {open && (
+        <div className="mt-2">
+          <ErrorNote error={runs.error} />
+          {runs.isPending ? (
+            <p className="text-xs text-muted-foreground">Loading…</p>
+          ) : (
+            runs.data && <RunLog runs={runs.data.slice().reverse()} agents={agents} />
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
