@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-95-llm-timeouts` (AD-95, PR #22 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-88-message-history` (AD-88, PR #23 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-95: Timeouts and retries for LLM calls**
+**AD-88: Send messages and read project chat history**
 
-Every provider call stops after AGENTDESK_LLM_TIMEOUT_SECONDS (default 120, connect capped at 10) with a timeout error, and transient failures are retried up to AGENTDESK_LLM_MAX_RETRIES times (default 2). A bad key is never retried.
+POST /api/projects/{id}/messages saves the owner's message and starts the agent work in the background. GET returns the chat newest first, 50 at a time (up to 200), with a cursor for older pages.
 
 ## Built so far
 
@@ -36,6 +36,7 @@ Every provider call stops after AGENTDESK_LLM_TIMEOUT_SECONDS (default 120, conn
 20. AD-18: Stub runner for offline tests
 21. AD-16: Test key action
 22. AD-95: Timeouts and retries for LLM calls
+23. AD-88: Send messages and read project chat history
 
 ## Run it
 
