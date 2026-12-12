@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-79-spend-cap-settings` (AD-79, PR #72 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-121-routing-tests` (AD-121, PR #73 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-79: Daily spend cap in Settings**
+**AD-121: Tests for @ routing and chat**
 
-Settings shows today's spend against the cap and lets you change the cap (empty means no cap) and the time zone. The page shows the saved value straight away.
+backend/tests/acceptance/test_ad121_routing.py checks each @ form and both delegation limits through the chat API. TESTING.md maps each testing ticket to its tests.
 
 ## Built so far
 
@@ -86,6 +86,7 @@ Settings shows today's spend against the cap and lets you change the cap (empty 
 70. AD-107: Flows in the project sidebar
 71. AD-108: Project header with counts and model
 72. AD-79: Daily spend cap in Settings
+73. AD-121: Tests for @ routing and chat
 
 ## Run it
 
@@ -122,4 +123,5 @@ npm run build      # type check and production build into dist/
 ## More
 
 - `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
+- `TESTING.md` maps each testing ticket to its tests.
 - CI runs the backend tests on every pull request.
