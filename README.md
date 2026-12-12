@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-19-owner-login` (AD-19, PR #8 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-81-csrf-protection` (AD-81, PR #9 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-19: Owner login with hashed password and session cookie**
+**AD-81: CSRF protection for state-changing requests**
 
-One owner account is created on first run, sign-in sets an httpOnly SameSite=Strict session cookie, and protected routes answer 401 not_signed_in without it.
+Every state-changing /api request with a session must send X-CSRF-Token matching the token sealed in the session, or gets 403 csrf_failed.
 
 ## Built so far
 
@@ -22,6 +22,7 @@ One owner account is created on first run, sign-in sets an httpOnly SameSite=Str
 6. AD-89: Consistent API error format
 7. AD-86: Health check endpoint
 8. AD-19: Owner login with hashed password and session cookie
+9. AD-81: CSRF protection for state-changing requests
 
 ## Run it
 
