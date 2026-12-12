@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-103-llm-key-entry` (AD-103, PR #62 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-104-flow-launcher` (AD-104, PR #63 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-103: LLM key entry in Settings**
+**AD-104: Flow launcher**
 
-Settings adds, tests, makes default and removes Anthropic keys. The key box is a password field that is cleared before the request; only the last four characters are ever shown.
+Run a flow above the message box lists the project's flows, asks for their inputs and sends the @flow message for you. Start stays off until the required inputs are filled.
 
 ## Built so far
 
@@ -76,6 +76,7 @@ Settings adds, tests, makes default and removes Anthropic keys. The key box is a
 60. AD-101: Streamed agent replies in chat
 61. AD-102: Run log view
 62. AD-103: LLM key entry in Settings
+63. AD-104: Flow launcher
 
 ## Run it
 
