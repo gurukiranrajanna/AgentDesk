@@ -6,12 +6,14 @@ from app import csrf, errors, headers, security_net
 from app.crypto import KeyCipher
 from app.db import Database
 from app.ratelimit import LoginLimiter
+from app.redact import install_logging_filter
 from app.routes import agents, auth, health, keys, projects
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     check_required_secrets(settings)  # AD-77: refuse to start without secrets
+    install_logging_filter()  # AD-83
     app = FastAPI(title="AgentDesk", version="0.1.0")
     app.state.settings = settings
     app.state.db = Database(settings.database_url)
