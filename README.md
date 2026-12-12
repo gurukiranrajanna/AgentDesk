@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-92-approval-api` (AD-92, PR #41 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-27-approval-card` (AD-27, PR #42 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-92: Approval requests and approve or reject API**
+**AD-27: Approval card in chat**
 
-A line starting with "Approval needed:" in an agent reply opens a pending approval and posts a chat message. Agents are told to ask this way before anything that spends money, reaches outsiders, deletes work or can't be undone. The owner lists approvals (all projects or one, pending first) and approves or rejects; changing a decided request returns 409.
+The chat message for a request carries approval_id so the UI can draw Approve and Reject. Approving posts the owner's message "@agent Approved: ... Go ahead." and only then runs that agent; the response gives its message id for streaming. Rejecting posts a message that mentions nobody, so nothing runs.
 
 ## Built so far
 
@@ -55,6 +55,7 @@ A line starting with "Approval needed:" in an agent reply opens a pending approv
 39. AD-93: Artifact save and versioning API
 40. AD-71: Approvals table
 41. AD-92: Approval requests and approve or reject API
+42. AD-27: Approval card in chat
 
 ## Run it
 
