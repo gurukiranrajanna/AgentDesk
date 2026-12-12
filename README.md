@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-26-task-model` (AD-26, PR #35 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-119-task-api` (AD-119, PR #36 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-26: Task model**
+**AD-119: Task API for the board and detail**
 
-A task has a project, a title and description, an optional owner agent from the same project, and a status of todo, in_progress, in_review or done. POST creates one and PATCH changes its status, owner or text.
+GET lists a project's tasks in board order with status and owner filters; GET /{id} returns the task with the runs that worked on it. A chat message can carry a task_id, and every run and reply it starts is linked to that task.
 
 ## Built so far
 
@@ -49,6 +49,7 @@ A task has a project, a title and description, an optional owner agent from the 
 33. AD-70: Project memory table
 34. AD-24: Project memory store
 35. AD-26: Task model
+36. AD-119: Task API for the board and detail
 
 ## Run it
 
