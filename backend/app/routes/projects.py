@@ -1,0 +1,54 @@
+"""Project CRUD (AD-12)."""
+from fastapi import APIRouter, Depends, Response
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.auth import require_owner
+from app.deps import get_db
+from app.errors import not_found
+from app.models import Project
+from app.schemas import ProjectCreate, ProjectOut, ProjectUpdate
+
+router = APIRouter(prefix="/api/projects", tags=["projects"], dependencies=[Depends(require_owner)])
+
+
+def get_project(db: Session, project_id: int) -> Project:
+    project = db.get(Project, project_id)
+    if project is None:
+        raise not_found("Project", project_id)
+    return project
+
+
+@router.get("", response_model=list[ProjectOut])
+def list_projects(db: Session = Depends(get_db)):
+    return db.scalars(select(Project).order_by(Project.created_at, Project.id)).all()
+
+
+@router.post("", response_model=ProjectOut, status_code=201)
+def create_project(body: ProjectCreate, db: Session = Depends(get_db)):
+    project = Project(name=body.name, description=body.description)
+    db.add(project)
+    db.commit()
+    return project
+
+
+@router.get("/{project_id}", response_model=ProjectOut)
+def read_project(project_id: int, db: Session = Depends(get_db)):
+    return get_project(db, project_id)
+
+
+@router.patch("/{project_id}", response_model=ProjectOut)
+def update_project(project_id: int, body: ProjectUpdate, db: Session = Depends(get_db)):
+    project = get_project(db, project_id)
+    for field, value in body.model_dump(exclude_unset=True).items():
+        if value is not None:
+            setattr(project, field, value)
+    db.commit()
+    return project
+
+
+@router.delete("/{project_id}", status_code=204)
+def delete_project(project_id: int, db: Session = Depends(get_db)):
+    db.delete(get_project(db, project_id))
+    db.commit()
+    return Response(status_code=204)

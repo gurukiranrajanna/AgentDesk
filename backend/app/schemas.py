@@ -1,4 +1,6 @@
 """Pydantic v2 request and response models."""
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
@@ -30,3 +32,21 @@ class Me(Out):
 class AuthStatus(BaseModel):
     setup_needed: bool
     signed_in: bool
+
+
+class ProjectCreate(In):
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=2000)
+
+
+class ProjectUpdate(In):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=2000)
+
+
+class ProjectOut(Out):
+    id: int
+    name: str
+    description: str
+    llm_key_id: int | None
+    created_at: datetime
