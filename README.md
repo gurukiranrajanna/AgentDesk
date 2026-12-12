@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-27-approval-card` (AD-27, PR #42 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-23-artifact-states` (AD-23, PR #43 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-27: Approval card in chat**
+**AD-23: Artifact states need owner approval**
 
-The chat message for a request carries approval_id so the UI can draw Approve and Reject. Approving posts the owner's message "@agent Approved: ... Go ahead." and only then runs that agent; the response gives its message id for streaming. Rejecting posts a message that mentions nobody, so nothing runs.
+POST .../artifacts/{id}/state moves an artifact. Asking for approved opens an owner approval and answers 202; the artifact becomes approved only when that approval is approved. Editing sends it back to draft and cancels a pending sign-off for the old text.
 
 ## Built so far
 
@@ -56,6 +56,7 @@ The chat message for a request carries approval_id so the UI can draw Approve an
 40. AD-71: Approvals table
 41. AD-92: Approval requests and approve or reject API
 42. AD-27: Approval card in chat
+43. AD-23: Artifact states need owner approval
 
 ## Run it
 
