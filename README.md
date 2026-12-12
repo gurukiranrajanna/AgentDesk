@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-91-sse-streaming` (AD-91, PR #28 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-73-usage-table` (AD-73, PR #29 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-91: Stream agent replies over SSE**
+**AD-73: Usage table and today's spend**
 
-GET /api/projects/{id}/messages/{message_id}/stream sends run, token, run_done and message events as agents work, replays what was missed on reconnect, and ends with done.
+A usage table logs each model call with its key, model, tokens, cost and time, and today's spend is one query over the owner's day in their time zone.
 
 ## Built so far
 
@@ -42,6 +42,7 @@ GET /api/projects/{id}/messages/{message_id}/stream sends run, token, run_done a
 26. AD-10: Reply when an @handle matches nobody
 27. AD-9: Delegation depth and step limits
 28. AD-91: Stream agent replies over SSE
+29. AD-73: Usage table and today's spend
 
 ## Run it
 
