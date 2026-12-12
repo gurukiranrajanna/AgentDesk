@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-131-e2e-tests` (AD-131, PR #83 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-139-ci-workflow-skeleton` (AD-139, a CI/CD ticket stacked on top of the V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-131: End-to-end browser test for the V1 demo**
+**AD-139: CI workflow skeleton with backend, frontend and security jobs**
 
-npm run e2e starts a throwaway backend (stub runner, temporary database, made-up secrets) and the dev server, then signs up, adds a key, creates a project, adds the starter team, chats with @ceo, approves the request and an artifact, moves a task to Done and signs out.
+CI runs on every pull request and on pushes to main, with three jobs in parallel: backend (pytest), frontend (npm ci and unit tests) and a security placeholder that AD-142 fills in. Runs on the same branch cancel the older one, and the workflow can only read the repository.
 
 ## Built so far
 
@@ -97,6 +97,7 @@ npm run e2e starts a throwaway backend (stub runner, temporary database, made-up
 81. AD-129: Tests for the daily spend cap
 82. AD-130: Tests for the runner, streaming and timeouts
 83. AD-131: End-to-end browser test for the V1 demo
+84. AD-139: CI workflow skeleton with backend, frontend and security jobs
 
 ## Run it
 
@@ -138,4 +139,4 @@ Before the first `npm run e2e`, run `npx playwright install chromium`. The test 
 - `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
 - `TESTING.md` maps each testing ticket to its tests.
 - `python scripts/check_security_tests.py` (in `backend/`) checks that each security control has a test that fails without it.
-- CI runs the backend tests on every pull request.
+- CI runs three jobs in parallel on every pull request and push to main: backend tests, frontend unit tests, and a security job filled in by AD-142.
