@@ -8,13 +8,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import flows
+from app.flow_templates import STARTER_FLOWS
 from app.auth import require_owner
 from app.config import Settings
 from app.deps import get_app_settings, get_db
 from app.errors import ApiError, not_found
 from app.models import Flow
 from app.routes.projects import get_project
-from app.schemas import FlowCreate, FlowOut, FlowUpdate
+from app.schemas import FlowCreate, FlowInput, FlowOut, FlowStarter, FlowUpdate
 
 router = APIRouter(prefix="/api/projects/{project_id}/flows", tags=["flows"], dependencies=[Depends(require_owner)])
 
@@ -82,6 +83,25 @@ def create_flow(
             [{"field": "name", "message": "Pick another name."}],
         ) from exc
     return _out(flow, settings)
+
+
+@router.post("/starter/{template}", response_model=FlowOut, status_code=201)
+def add_starter_flow(
+    project_id: int, template: str, body: FlowStarter,
+    db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings),
+):
+    """Add one of the starter flows, pointing at the webhook URL of its imported n8n workflow."""
+    spec = STARTER_FLOWS.get(template)
+    if spec is None:
+        raise not_found("Starter flow", template)
+    return create_flow(
+        project_id,
+        FlowCreate(
+            name=template, webhook_url=body.webhook_url, description=spec["description"],
+            inputs=[FlowInput(**i) for i in spec["inputs"]], needs_approval=spec["needs_approval"],
+        ),
+        db, settings,
+    )
 
 
 @router.get("/{flow_id}", response_model=FlowOut)

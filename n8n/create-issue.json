@@ -1,0 +1,61 @@
+{
+  "name": "AgentDesk: create-issue",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agentdesk-create-issue",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a1f0c6de-0001-4c0e-9a7e-000000000001",
+      "name": "AgentDesk webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "agentdesk-create-issue",
+      "credentials": {
+        "httpHeaderAuth": { "name": "AgentDesk flow secret" }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "issue",
+        "operation": "create",
+        "owner": "YOUR_GITHUB_OWNER",
+        "repository": "YOUR_GITHUB_REPO",
+        "title": "={{ $json.body.inputs.title }}",
+        "body": "={{ ($json.body.inputs.body || '') + '\\n\\nOpened from AgentDesk by ' + $json.body.requested_by + ' in ' + $json.body.project + '.' }}",
+        "labels": [],
+        "assignees": []
+      },
+      "id": "a1f0c6de-0001-4c0e-9a7e-000000000002",
+      "name": "Create GitHub issue",
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1,
+      "position": [260, 0],
+      "credentials": {
+        "githubApi": { "name": "GitHub account" }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { text: 'Created issue #' + $json.number + ': ' + $json.title + '\\n' + $json.html_url } }}",
+        "options": {}
+      },
+      "id": "a1f0c6de-0001-4c0e-9a7e-000000000003",
+      "name": "Reply to AgentDesk",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [520, 0]
+    }
+  ],
+  "connections": {
+    "AgentDesk webhook": { "main": [[{ "node": "Create GitHub issue", "type": "main", "index": 0 }]] },
+    "Create GitHub issue": { "main": [[{ "node": "Reply to AgentDesk", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}

@@ -375,6 +375,10 @@ class FlowUpdate(In):
         return FlowCreate._unique_inputs(value) if value else value
 
 
+class FlowStarter(In):
+    webhook_url: str = Field(min_length=8, max_length=2000)
+
+
 class FlowOut(Out):
     id: int
     project_id: int
