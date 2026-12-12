@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     # Starting values for the owner's settings; the settings API overrides them (AD-94).
     daily_spend_cap_usd: float | None = 5.0
     owner_timezone: str = "UTC"
+    # AD-31: hosts a flow webhook may live on, e.g. ["n8n.example.com"]. Empty means no flow can be called.
+    flow_allowed_hosts: list[str] = []
 
 
 def check_required_secrets(settings: Settings) -> None:

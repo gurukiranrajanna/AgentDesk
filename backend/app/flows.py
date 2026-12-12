@@ -1,4 +1,6 @@
 """Saved n8n flows a project can run as @flow:name (AD-72)."""
+from urllib.parse import urlsplit
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -26,3 +28,31 @@ def launchable(db: Session, project_id: int, name: str) -> Flow:
     if not flow.enabled:
         raise FlowUnavailable(name, "it is turned off")
     return flow
+
+
+class UrlNotAllowed(ValueError):
+    """A webhook URL that is not on the allowlist (AD-31)."""
+
+
+def check_url(url: str, allowed_hosts: list[str]) -> str:
+    """Return the URL if it is an HTTPS address on an allowlisted host; raise UrlNotAllowed otherwise.
+
+    Hosts match exactly (no wildcards), so an agent can't reach any other address.
+    """
+    try:
+        parts = urlsplit(url.strip())
+        host = (parts.hostname or "").lower()
+        parts.port  # noqa: B018 - raises on a malformed port
+    except ValueError as exc:
+        raise UrlNotAllowed("That isn't a valid web address.") from exc
+    if parts.scheme != "https":
+        raise UrlNotAllowed("Flow webhooks must use https.")
+    if parts.username or parts.password:
+        raise UrlNotAllowed("Flow webhook addresses can't carry a user name or password.")
+    allowed = {h.strip().lower() for h in allowed_hosts if h.strip()}
+    if not host or host not in allowed:
+        raise UrlNotAllowed(
+            f"{host or 'That address'} isn't on the flow allowlist. "
+            "Add the host to AGENTDESK_FLOW_ALLOWED_HOSTS to allow it."
+        )
+    return url.strip()
