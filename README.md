@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-85-run-usage-cost` (AD-85, PR #30 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-94-spend-cap-settings` (AD-94, PR #31 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-85: Token usage and cost on each run**
+**AD-94: Settings API for the daily spend cap**
 
-Each run stores its model, tokens in and out and cost, shown as cost_usd in the runs API. A refusal is still billed by the provider, so it's charged too.
+GET /api/settings returns the daily cap, the owner's time zone and today's spend; PATCH changes only the fields sent, and a null cap removes it.
 
 ## Built so far
 
@@ -44,6 +44,7 @@ Each run stores its model, tokens in and out and cost, shown as cost_usd in the 
 28. AD-91: Stream agent replies over SSE
 29. AD-73: Usage table and today's spend
 30. AD-85: Token usage and cost on each run
+31. AD-94: Settings API for the daily spend cap
 
 ## Run it
 
@@ -61,7 +62,7 @@ pytest -q                   # backend tests
 
 ### Settings
 
-Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`.
+Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`.
 
 Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
 
