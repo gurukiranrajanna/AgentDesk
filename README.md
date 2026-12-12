@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-89-error-format` (AD-89, PR #6 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-86-health-check` (AD-86, PR #7 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-89: Consistent API error format**
+**AD-86: Health check endpoint**
 
-Every error returns {"error": {"code", "message", "details"}}, and a server error never returns a stack trace.
+GET /api/health returns ok when the database answers, and 503 database_unavailable when it does not.
 
 ## Built so far
 
@@ -20,6 +20,7 @@ Every error returns {"error": {"code", "message", "details"}}, and a server erro
 4. AD-77: Refuse to start without the master key and session secret
 5. AD-20: Bind to 127.0.0.1 only and lock CORS to localhost
 6. AD-89: Consistent API error format
+7. AD-86: Health check endpoint
 
 ## Run it
 
