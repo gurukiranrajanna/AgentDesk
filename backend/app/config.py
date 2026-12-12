@@ -6,7 +6,7 @@ never print in logs, reprs or tracebacks.
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REQUIRED_SECRETS = {
@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     flow_secret: SecretStr | None = None
     # AD-30: how long to wait for a flow's result before giving up.
     flow_timeout_seconds: float = 60.0
+    # AD-35: nightly SQLite backup to a local folder.
+    backup_enabled: bool = True
+    backup_dir: str = "./backups"
+    backup_hour: int = Field(default=2, ge=0, le=23)  # owner's local time
+    backup_keep: int = Field(default=14, ge=1, le=365)
 
 
 def check_required_secrets(settings: Settings) -> None:

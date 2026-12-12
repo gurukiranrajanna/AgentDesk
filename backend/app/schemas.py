@@ -395,3 +395,9 @@ class FlowOut(Out):
     runnable: bool = True
     problem: str = ""
     created_at: datetime
+
+
+class BackupOut(BaseModel):
+    name: str
+    day: str
+    size_bytes: int

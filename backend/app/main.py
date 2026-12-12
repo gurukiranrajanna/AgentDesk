@@ -1,22 +1,26 @@
 """FastAPI application factory."""
+from contextlib import asynccontextmanager
+from pathlib import Path
+
 from fastapi import FastAPI
 
 from app.chat.events import StreamHub
 from app.config import Settings, check_required_secrets, get_settings
-from app import csrf, errors, headers, security_net
+from app import csrf, errors, headers, owner_settings, security_net
+from app.backup import NightlyBackup
 from app.crypto import KeyCipher
 from app.db import Database
 from app.ratelimit import LoginLimiter
 from app.redact import install_logging_filter
 from app.runners.factory import make_runner_factory
-from app.routes import agents, approvals, artifacts, auth, flows, health, keys, memory, messages, projects, runs, settings as settings_routes, tasks
+from app.routes import agents, approvals, artifacts, auth, backups, flows, health, keys, memory, messages, projects, runs, settings as settings_routes, tasks
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     check_required_secrets(settings)  # AD-77: refuse to start without secrets
     install_logging_filter()  # AD-83
-    app = FastAPI(title="AgentDesk", version="0.1.0")
+    app = FastAPI(title="AgentDesk", version="0.1.0", lifespan=_lifespan)
     app.state.settings = settings
     app.state.db = Database(settings.database_url)
     app.state.cipher = KeyCipher(settings.master_key.get_secret_value())
@@ -41,4 +45,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(artifacts.router)
     app.include_router(approvals.router)
     app.include_router(flows.router)
+    app.include_router(backups.router)
     return app
+
+
+def _owner_timezone(app: FastAPI) -> str:
+    with app.state.db.SessionLocal() as db:
+        return owner_settings.load(db, app.state.settings).timezone
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    settings = app.state.settings
+    nightly = None
+    if settings.backup_enabled and settings.database_url.startswith("sqlite"):  # AD-35
+        nightly = NightlyBackup(
+            settings.database_url, Path(settings.backup_dir), settings.backup_keep, settings.backup_hour,
+            timezone_of=lambda: _owner_timezone(app),
+        )
+        nightly.start()
+    try:
+        yield
+    finally:
+        if nightly is not None:
+            nightly.stop()

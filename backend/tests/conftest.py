@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from app.migrations import upgrade_to_head
@@ -29,7 +31,8 @@ def settings(db_url):
 
     # The stub runner keeps the whole suite offline (AD-18).
     return Settings(
-        database_url=db_url, master_key=TEST_MASTER_KEY, session_secret=TEST_SESSION_SECRET, runner="stub"
+        database_url=db_url, master_key=TEST_MASTER_KEY, session_secret=TEST_SESSION_SECRET, runner="stub",
+        backup_enabled=False, backup_dir=str(Path(db_url.removeprefix("sqlite:///")).parent / "backups"),
     )
 
 
