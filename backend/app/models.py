@@ -87,7 +87,10 @@ class Message(Base):
 
     agent: Mapped[Agent | None] = relationship()
     runs: Mapped[list["Run"]] = relationship(
-        back_populates="message", cascade="all, delete-orphan", passive_deletes=True
+        back_populates="message",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        foreign_keys="Run.message_id",
     )
 
 
@@ -100,7 +103,12 @@ class Run(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # The message that started the run.
     message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
+    # The reply it produced, once it has one (AD-11).
+    reply_message_id: Mapped[int | None] = mapped_column(
+        ForeignKey("messages.id", ondelete="SET NULL"), index=True, default=None
+    )
     agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"))
     kind: Mapped[str] = mapped_column(String(10), default="agent")
     depth: Mapped[int] = mapped_column(Integer, default=0)
@@ -111,5 +119,5 @@ class Run(Base):
     started_at: Mapped[datetime | None] = mapped_column(default=None)
     finished_at: Mapped[datetime | None] = mapped_column(default=None)
 
-    message: Mapped[Message] = relationship(back_populates="runs")
+    message: Mapped[Message] = relationship(back_populates="runs", foreign_keys=[message_id])
     agent: Mapped[Agent | None] = relationship()

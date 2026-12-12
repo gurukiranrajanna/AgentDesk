@@ -1,0 +1,121 @@
+"""The chat service: route a posted message to agents and record every run (AD-11)."""
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.chat.routing import AgentTarget, route
+from app.crypto import KeyCipher
+from app.keys import key_for_project
+from app.models import Agent, Message, Project, Run, utcnow
+from app.redact import redact
+from app.runners import RunnerError, RunRequest, Turn
+from app.runners.factory import RunnerFactory
+from app.templates import TEAM_RULES
+
+HISTORY_LIMIT = 30
+NO_KEY = "No LLM key is set. Add one under Settings, then send the message again."
+
+
+@dataclass
+class ChatService:
+    db: Session
+    runner_factory: RunnerFactory
+    cipher: KeyCipher
+
+    def handle(self, message_id: int) -> None:
+        """Answer one owner message: each mentioned agent runs once, in mention order."""
+        message = self.db.get(Message, message_id)
+        if message is None:
+            return
+        project = self.db.get(Project, message.project_id)
+        for target in route(self.db, project, message.content):
+            if isinstance(target, AgentTarget):
+                self.run_agent(message, target.agent, depth=0)
+
+    def run_agent(self, trigger: Message, agent: Agent, depth: int, on_text: Callable[[str], None] | None = None) -> Message | None:
+        """Run one agent on one message. Always leaves a run record; returns the reply if there is one."""
+        run = Run(
+            message_id=trigger.id,
+            agent_id=agent.id,
+            kind="agent",
+            depth=depth,
+            status="running",
+            input=redact(trigger.content),
+            started_at=utcnow(),
+        )
+        self.db.add(run)
+        self.db.commit()
+
+        project = self.db.get(Project, agent.project_id)
+        key = key_for_project(self.db, project)
+        if key is None:
+            return self._fail(run, agent, NO_KEY)
+        api_key = self.cipher.decrypt(key.encrypted_key)
+
+        try:
+            result = self.runner_factory(api_key).run(self._request(trigger, agent, project), on_text=on_text)
+        except RunnerError as exc:
+            return self._fail(run, agent, exc.message)
+
+        text = redact(result.text, [api_key])
+        reply = Message(project_id=agent.project_id, sender_type="agent", agent_id=agent.id, content=text)
+        self.db.add(reply)
+        self.db.flush()
+        run.reply_message_id = reply.id
+        run.output = text
+        run.status = "done"
+        run.finished_at = utcnow()
+        self.db.commit()
+        return reply
+
+    def _fail(self, run: Run, agent: Agent, error: str) -> None:
+        run.status = "failed"
+        run.error = error
+        run.finished_at = utcnow()
+        self.system_message(agent.project_id, f"@{agent.handle} could not reply: {error}")
+        return None
+
+    def system_message(self, project_id: int, content: str) -> Message:
+        message = Message(project_id=project_id, sender_type="system", content=content)
+        self.db.add(message)
+        self.db.commit()
+        return message
+
+    def _request(self, trigger: Message, agent: Agent, project: Project) -> RunRequest:
+        frame = f"You are {agent.name} (@{agent.handle}) in the AgentDesk project \"{project.name}\"."
+        system = "\n\n".join(p for p in (frame, agent.system_prompt.strip()) if p)
+        if TEAM_RULES not in system:
+            system += "\n\n" + TEAM_RULES
+        return RunRequest(system=system, turns=self._turns(trigger, agent))
+
+    def _turns(self, trigger: Message, agent: Agent) -> list[Turn]:
+        """Recent project chat as this agent sees it: its own messages are the assistant side."""
+        rows = self.db.scalars(
+            select(Message)
+            .where(Message.project_id == trigger.project_id, Message.id <= trigger.id, Message.sender_type != "system")
+            .order_by(Message.id.desc())
+            .limit(HISTORY_LIMIT)
+        ).all()
+        turns: list[Turn] = []
+        for m in reversed(rows):
+            if m.sender_type == "agent" and m.agent_id == agent.id:
+                role, text = "assistant", m.content
+            elif m.sender_type == "agent":
+                role, text = "user", f"@{m.agent.handle if m.agent else 'agent'}: {m.content}"
+            else:
+                role, text = "user", f"Owner: {m.content}"
+            if turns and turns[-1].role == role:
+                turns[-1] = Turn(role, turns[-1].content + "\n\n" + text)
+            else:
+                turns.append(Turn(role, text))
+        while turns and turns[0].role != "user":
+            turns.pop(0)
+        return turns
+
+
+def dispatch(state, message_id: int) -> None:
+    """Background entry point: a fresh session per posted message."""
+    with state.db.SessionLocal() as db:
+        ChatService(db, state.runner_factory, state.cipher).handle(message_id)

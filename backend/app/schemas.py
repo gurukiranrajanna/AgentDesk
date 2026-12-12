@@ -154,3 +154,18 @@ class MessagePage(BaseModel):
     next_cursor: int | None = Field(
         description="Pass as `before` to get the next, older page. Null when there are no older messages."
     )
+
+
+class RunOut(Out):
+    id: int
+    message_id: int
+    reply_message_id: int | None
+    agent_id: int | None
+    kind: str
+    depth: int
+    status: str
+    input: str
+    output: str
+    error: str
+    started_at: datetime | None
+    finished_at: datetime | None

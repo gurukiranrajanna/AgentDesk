@@ -1,14 +1,15 @@
 """Project chat messages: paged history and posting (AD-88).
 
-Routing a posted message to agents is added by the chat service (AD-8 onward).
+A posted message is answered in the background by the chat service (AD-11).
 """
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import require_owner
+from app.chat.service import dispatch
 from app.deps import get_db
 from app.models import Message
 from app.routes.projects import get_project
@@ -41,9 +42,16 @@ def list_messages(
 
 
 @router.post("", response_model=MessageOut, status_code=201)
-def post_message(project_id: int, body: MessageCreate, db: Session = Depends(get_db)):
+def post_message(
+    project_id: int,
+    body: MessageCreate,
+    request: Request,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
     get_project(db, project_id)
     message = Message(project_id=project_id, sender_type="user", content=body.content)
     db.add(message)
     db.commit()
+    background.add_task(dispatch, request.app.state, message.id)
     return message
