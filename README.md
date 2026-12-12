@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-70-memory-table` (AD-70, PR #33 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-24-memory-store` (AD-24, PR #34 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-70: Project memory table**
+**AD-24: Project memory store**
 
-A memory_facts table keeps facts per project, linked to the message they came from, and they can be read back for that project only.
+The newest 50 facts go into every agent's system prompt. Facts are added at /api/projects/{id}/memory or by a line starting with "Remember:" in an owner message or an agent reply, and can be listed and forgotten.
 
 ## Built so far
 
@@ -47,6 +47,7 @@ A memory_facts table keeps facts per project, linked to the message they came fr
 31. AD-94: Settings API for the daily spend cap
 32. AD-80: Enforce the daily spend cap
 33. AD-70: Project memory table
+34. AD-24: Project memory store
 
 ## Run it
 
