@@ -2,10 +2,11 @@ import { screen } from "@testing-library/react";
 import { fakeApi, apiError } from "@/test/fakeApi";
 import { renderApp } from "@/test/render";
 import { project } from "@/test/data";
+import { signedIn } from "@/test/session";
 
 describe("project page shell (AD-96)", () => {
   it("shows an empty project page", async () => {
-    fakeApi({ "GET /api/projects/1": project() });
+    fakeApi({ ...signedIn, "GET /api/projects/1": project() });
     renderApp("/projects/1");
     expect(await screen.findByRole("heading", { name: "Shop app" })).toBeInTheDocument();
     expect(screen.getByText("Nothing here yet")).toBeInTheDocument();
@@ -13,7 +14,7 @@ describe("project page shell (AD-96)", () => {
   });
 
   it("shows the API's message when the project is missing", async () => {
-    fakeApi({ "GET /api/projects/9": () => { throw apiError(404, "Project 9 was not found."); } });
+    fakeApi({ ...signedIn, "GET /api/projects/9": () => { throw apiError(404, "Project 9 was not found."); } });
     renderApp("/projects/9");
     expect(await screen.findByRole("alert")).toHaveTextContent("Project 9 was not found.");
   });
