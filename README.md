@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-15-byo-key-encryption` (AD-15, PR #17 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-83-redact-secrets` (AD-83, PR #18 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-15: BYO LLM key encrypted at rest**
+**AD-83: Redact secrets from logs and run records**
 
-The owner can add, list, set default and delete their Claude keys. Keys are encrypted with the master key, and the browser only ever sees the last four characters. A project can point at its own key or fall back to the default.
+Every log record passes through a redaction filter that masks known secrets to their last four characters and catches key-shaped text, bearer tokens and secret headers.
 
 ## Built so far
 
@@ -31,6 +31,7 @@ The owner can add, list, set default and delete their Claude keys. Keys are encr
 15. AD-14: Software-team starter template
 16. AD-90: Pydantic validation on every API input
 17. AD-15: BYO LLM key encrypted at rest
+18. AD-83: Redact secrets from logs and run records
 
 ## Run it
 
