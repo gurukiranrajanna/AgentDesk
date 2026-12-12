@@ -1,11 +1,13 @@
 """The chat service: route a posted message to agents and record every run (AD-11)."""
+import re
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.chat.routing import AgentTarget, UnknownTarget, route
+from app.chat.routing import AgentTarget, Target, UnknownTarget, route
 from app.crypto import KeyCipher
 from app.keys import key_for_project
 from app.models import Agent, Message, Project, Run, utcnow
@@ -15,6 +17,7 @@ from app.runners.factory import RunnerFactory
 from app.templates import TEAM_RULES
 
 HISTORY_LIMIT = 30
+MAX_DEPTH = 3  # AD-9: the owner's message starts depth 0; handoffs stop at depth 3
 NO_KEY = "No LLM key is set. Add one under Settings, then send the message again."
 
 
@@ -23,20 +26,52 @@ class ChatService:
     db: Session
     runner_factory: RunnerFactory
     cipher: KeyCipher
+    max_steps: int = 12  # AD-9: agent runs allowed per owner message, handoffs included
 
     def handle(self, message_id: int) -> None:
-        """Answer one owner message: each mentioned agent runs once, in mention order."""
+        """Answer one owner message, then follow agent handoffs breadth first within the limits."""
         message = self.db.get(Message, message_id)
         if message is None:
             return
         project = self.db.get(Project, message.project_id)
-        targets = route(self.db, project, message.content)
+        queue: deque[tuple[Message, Agent, int]] = deque()
+        self._enqueue(queue, project, message, route(self.db, project, message.content), depth=0)
+
+        steps = 0
+        while queue:
+            trigger, agent, depth = queue.popleft()
+            if steps >= self.max_steps:
+                self.system_message(
+                    project.id,
+                    f"Stopped after {self.max_steps} agent steps for this message. "
+                    "Send a new message to carry on.",
+                )
+                return
+            steps += 1
+            reply = self.run_agent(trigger, agent, depth)
+            if reply is None:
+                continue
+            handoffs = [t for t in route(self.db, project, _handoff_lines(reply.content))
+                        if not (isinstance(t, AgentTarget) and t.agent.id == agent.id)]
+            if not handoffs:
+                continue
+            if depth + 1 > MAX_DEPTH:
+                names = ", ".join(t.mention.text for t in handoffs)
+                self.system_message(
+                    project.id,
+                    f"@{agent.handle} handed off to {names}, but handoffs stop at depth {MAX_DEPTH}. "
+                    "Reply to carry on.",
+                )
+                continue
+            self._enqueue(queue, project, reply, handoffs, depth + 1)
+
+    def _enqueue(self, queue, project: Project, trigger: Message, targets: list[Target], depth: int) -> None:
         unknown = [t for t in targets if isinstance(t, UnknownTarget)]
         if unknown:
             self.unknown_handles(project, unknown)
         for target in targets:
             if isinstance(target, AgentTarget):
-                self.run_agent(message, target.agent, depth=0)
+                queue.append((trigger, target.agent, depth))
 
     def unknown_handles(self, project: Project, unknown: list[UnknownTarget]) -> Message:
         """AD-10: an @ that matches nothing gets a reply naming it, never a silent drop."""
@@ -126,7 +161,17 @@ class ChatService:
         return turns
 
 
+_HANDOFF_LINE = re.compile(r"^\s*(@\S+(?:\s+@\S+)*)", re.MULTILINE)
+
+
+def _handoff_lines(text: str) -> str:
+    """Only @ handles that start a line are handoffs (the team rules say so); a passing mention is not."""
+    return "\n".join(m.group(1) for m in _HANDOFF_LINE.finditer(text))
+
+
 def dispatch(state, message_id: int) -> None:
     """Background entry point: a fresh session per posted message."""
     with state.db.SessionLocal() as db:
-        ChatService(db, state.runner_factory, state.cipher).handle(message_id)
+        ChatService(db, state.runner_factory, state.cipher, max_steps=state.settings.max_steps_per_message).handle(
+            message_id
+        )

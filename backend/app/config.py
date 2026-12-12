@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 120.0
     # Transient failures (timeouts, 429, 5xx, dropped connections) are retried this many times.
     llm_max_retries: int = 2
+    # Agent runs allowed per owner message, handoffs included (AD-9).
+    max_steps_per_message: int = 12
 
 
 def check_required_secrets(settings: Settings) -> None:
