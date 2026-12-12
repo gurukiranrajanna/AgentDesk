@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-25-artifact-viewer` (AD-25, PR #65 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-106-artifact-approve-reject` (AD-106, PR #66 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-25: Artifact viewer with versions**
+**AD-106: Approve or reject artifacts**
 
-An artifact page shows the current text, its state and task, and the version history. Older versions open read-only and can be restored; editing saves a new version.
+Reviewed artifacts have Approve and Reject buttons on the artifact page and on board cards. Approving moves it to approved; rejecting sends it back to draft.
 
 ## Built so far
 
@@ -79,6 +79,7 @@ An artifact page shows the current text, its state and task, and the version his
 63. AD-104: Flow launcher
 64. AD-105: Artifact list
 65. AD-25: Artifact viewer with versions
+66. AD-106: Approve or reject artifacts
 
 ## Run it
 
