@@ -35,7 +35,8 @@ def test_protected_route_rejects_request_without_session(client):
 
 def test_tampered_cookie_is_rejected(owner_client):
     token = owner_client.cookies.get(sessions.COOKIE_NAME)
-    owner_client.cookies.set(sessions.COOKIE_NAME, token[:-2] + "xx")
+    # Replace the cookie at the same domain, so only the tampered value is sent.
+    owner_client.cookies.set(sessions.COOKIE_NAME, token[:-2] + "xx", domain="127.0.0.1")
     assert owner_client.get("/api/auth/me").status_code == 401
 
 
