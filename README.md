@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-8-mention-parser` (AD-8, PR #24 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-11-run-log` (AD-11, PR #25 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-8: @mention parser and routing**
+**AD-11: Run log**
 
-@ceo, @project_agent and @flow mentions are found in a message (ignoring emails, paths and code), deduplicated and routed to the matching agent or flow in the project.
+Every agent call leaves a run with its trigger message, reply message, depth, status, redacted input and output, error and times. GET /api/projects/{id}/runs lists them, filterable by message.
 
 ## Built so far
 
@@ -38,6 +38,7 @@ Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". 
 22. AD-95: Timeouts and retries for LLM calls
 23. AD-88: Send messages and read project chat history
 24. AD-8: @mention parser and routing
+25. AD-11: Run log
 
 ## Run it
 
