@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-96-frontend-setup` (AD-96, PR #54 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-97-login-page` (AD-97, PR #55 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-96: Frontend project setup**
+**AD-97: Login and first-run setup page**
 
-frontend/ holds a Vite, React and TypeScript app with Tailwind, shadcn-style components, React Query and React Router. npm run dev serves it on 127.0.0.1:5173 and forwards /api to the backend, so cookies stay same-origin.
+The first visit shows Create account; later visits show Sign in. Field errors from the API show under the field. Every other page sends a signed-out owner to the login page and back afterwards.
 
 ## Built so far
 
@@ -68,6 +68,7 @@ frontend/ holds a Vite, React and TypeScript app with Tailwind, shadcn-style com
 52. AD-35: Nightly SQLite backup to a local folder
 53. AD-115: Project summary endpoint
 54. AD-96: Frontend project setup
+55. AD-97: Login and first-run setup page
 
 ## Run it
 
