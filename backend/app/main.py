@@ -7,6 +7,7 @@ from app.crypto import KeyCipher
 from app.db import Database
 from app.ratelimit import LoginLimiter
 from app.redact import install_logging_filter
+from app.runners.factory import make_runner_factory
 from app.routes import agents, auth, health, keys, projects
 
 
@@ -19,6 +20,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.db = Database(settings.database_url)
     app.state.cipher = KeyCipher(settings.master_key.get_secret_value())
     app.state.login_limiter = LoginLimiter()
+    app.state.runner_factory = make_runner_factory(settings)  # AD-17/AD-18
     security_net.install(app, settings.cors_origins)
     errors.install(app)
     csrf.install(app)

@@ -27,7 +27,10 @@ TEST_SESSION_SECRET = "test-session-secret-not-for-real-use"
 def settings(db_url):
     from app.config import Settings
 
-    return Settings(database_url=db_url, master_key=TEST_MASTER_KEY, session_secret=TEST_SESSION_SECRET)
+    # The stub runner keeps the whole suite offline (AD-18).
+    return Settings(
+        database_url=db_url, master_key=TEST_MASTER_KEY, session_secret=TEST_SESSION_SECRET, runner="stub"
+    )
 
 
 @pytest.fixture
@@ -55,3 +58,9 @@ def owner_client(client):
     assert r.status_code == 201, r.text
     client.headers["X-CSRF-Token"] = client.cookies.get("agentdesk_csrf")
     return client
+
+
+@pytest.fixture
+def stub(app):
+    """The stub runner the app uses, for scripting replies."""
+    return app.state.runner_factory("unused")

@@ -4,6 +4,7 @@ Secrets come from the environment only (AD-77). They are SecretStr so they
 never print in logs, reprs or tracebacks.
 """
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -27,6 +28,12 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     master_key: SecretStr | None = None
     session_secret: SecretStr | None = None
+
+    # Which runner answers agent messages: "claude" calls the API, "stub" works offline (AD-18).
+    runner: Literal["claude", "stub"] = "claude"
+    llm_model: str = "claude-opus-5-5"
+    llm_max_tokens: int = 64000
+    llm_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
 
 
 def check_required_secrets(settings: Settings) -> None:
