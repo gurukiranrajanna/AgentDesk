@@ -4,7 +4,8 @@ import { AppShell } from "@/components/AppShell";
 import { SignOutButton } from "@/components/AccountMenu";
 import { RequireOwner } from "@/lib/auth";
 import { LoginPage } from "@/pages/LoginPage";
-import { ProjectHome, ProjectPage } from "@/pages/ProjectPage";
+import { ProjectPage } from "@/pages/ProjectPage";
+import { ChatPage } from "@/pages/project/ChatPage";
 import { AgentsPage } from "@/pages/project/AgentsPage";
 import { ProjectsPage } from "@/pages/ProjectsPage";
 
@@ -21,7 +22,7 @@ export const routes: RouteObject[] = [
             path: "/projects/:projectId",
             element: <ProjectPage />,
             children: [
-              { index: true, element: <ProjectHome /> },
+              { index: true, element: <ChatPage /> },
               { path: "agents", element: <AgentsPage /> },
             ],
           },

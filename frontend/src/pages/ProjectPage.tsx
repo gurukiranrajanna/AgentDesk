@@ -1,7 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { useAgents, useProject, useProjectId } from "@/lib/hooks";
 import { AgentBadge } from "@/components/AgentBadge";
-import { EmptyState, ErrorNote } from "@/components/ui/card";
+import { ErrorNote } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 export { useProjectId } from "@/lib/hooks";
@@ -61,14 +61,6 @@ export function ProjectPage() {
           <Outlet />
         </section>
       </div>
-    </div>
-  );
-}
-
-export function ProjectHome() {
-  return (
-    <div className="p-6">
-      <EmptyState title="Nothing here yet">Messages, tasks and artifacts for this project will show here.</EmptyState>
     </div>
   );
 }
