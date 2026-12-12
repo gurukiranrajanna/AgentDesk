@@ -5,7 +5,7 @@ from app.config import Settings, check_required_secrets, get_settings
 from app import csrf, errors, headers, security_net
 from app.db import Database
 from app.ratelimit import LoginLimiter
-from app.routes import auth, health, projects
+from app.routes import agents, auth, health, projects
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -22,4 +22,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(projects.router)
+    app.include_router(agents.router)
     return app

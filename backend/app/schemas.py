@@ -1,7 +1,7 @@
 """Pydantic v2 request and response models."""
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class In(BaseModel):
@@ -49,4 +49,52 @@ class ProjectOut(Out):
     name: str
     description: str
     llm_key_id: int | None
+    created_at: datetime
+
+
+HANDLE_PATTERN = r"^[a-z][a-z0-9_-]{0,31}$"
+COLOUR_PATTERN = r"^#[0-9A-Fa-f]{6}$"
+RESERVED_HANDLES = {"flow", "all", "everyone", "system", "owner", "me"}
+
+
+def _clean_handle(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = value.strip().lstrip("@").lower()
+    if value in RESERVED_HANDLES:
+        raise ValueError(f"@{value} is reserved")
+    return value
+
+
+class AgentCreate(In):
+    name: str = Field(min_length=1, max_length=80)
+    handle: str = Field(pattern=HANDLE_PATTERN)
+    colour: str = Field(default="#DDE8FB", pattern=COLOUR_PATTERN)
+    system_prompt: str = Field(default="", max_length=20000)
+
+    @field_validator("handle", mode="before")
+    @classmethod
+    def _handle(cls, v):
+        return _clean_handle(v) if isinstance(v, str) else v
+
+
+class AgentUpdate(In):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    handle: str | None = Field(default=None, pattern=HANDLE_PATTERN)
+    colour: str | None = Field(default=None, pattern=COLOUR_PATTERN)
+    system_prompt: str | None = Field(default=None, max_length=20000)
+
+    @field_validator("handle", mode="before")
+    @classmethod
+    def _handle(cls, v):
+        return _clean_handle(v) if isinstance(v, str) else v
+
+
+class AgentOut(Out):
+    id: int
+    project_id: int
+    name: str
+    handle: str
+    colour: str
+    system_prompt: str
     created_at: datetime
