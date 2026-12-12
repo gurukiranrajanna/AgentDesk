@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-71-approvals-table` (AD-71, PR #40 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-92-approval-api` (AD-92, PR #41 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-71: Approvals table**
+**AD-92: Approval requests and approve or reject API**
 
-An approvals table holds each request's description, status (pending, approved, rejected), the asking agent, its run, an optional artifact and when it was decided. A pending request is decided once and only once, even if two decisions race.
+A line starting with "Approval needed:" in an agent reply opens a pending approval and posts a chat message. Agents are told to ask this way before anything that spends money, reaches outsiders, deletes work or can't be undone. The owner lists approvals (all projects or one, pending first) and approves or rejects; changing a decided request returns 409.
 
 ## Built so far
 
@@ -54,6 +54,7 @@ An approvals table holds each request's description, status (pending, approved, 
 38. AD-69: Artifact versions table
 39. AD-93: Artifact save and versioning API
 40. AD-71: Approvals table
+41. AD-92: Approval requests and approve or reject API
 
 ## Run it
 
