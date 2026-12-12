@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api } from "@/lib/api";
 import { useAgents, useProjectId } from "@/lib/hooks";
+import { addMessage, messagesKey, useMessageStream, type LiveRun } from "@/lib/stream";
 import type { Agent, Message, MessagePage } from "@/lib/types";
 import { formatTime } from "@/lib/utils";
 import { AgentBadge } from "@/components/AgentBadge";
@@ -9,12 +10,13 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorNote } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/input";
 
-export const messagesKey = (pid: number) => ["project", pid, "messages"] as const;
+export { messagesKey };
 
 /** The project's chat: every message, oldest at the top, and a box to write the next one (AD-7). */
 export function ChatPage() {
   const pid = useProjectId();
   const agents = useAgents(pid);
+  const stream = useMessageStream(pid);
   const pages = useInfiniteQuery({
     queryKey: messagesKey(pid),
     queryFn: ({ pageParam }) => api.messages.list(pid, pageParam),
@@ -28,7 +30,8 @@ export function ChatPage() {
 
   const bottom = useRef<HTMLDivElement>(null);
   const lastId = messages.at(-1)?.id;
-  useEffect(() => bottom.current?.scrollIntoView?.({ block: "end" }), [lastId]);
+  const liveLength = stream.live.reduce((n, r) => n + r.text.length, 0);
+  useEffect(() => bottom.current?.scrollIntoView?.({ block: "end" }), [lastId, liveLength]);
 
   return (
     <div className="flex h-full flex-col">
@@ -49,9 +52,16 @@ export function ChatPage() {
             <MessageItem key={m.id} message={m} agent={m.agent_id ? byId.get(m.agent_id) : undefined} />
           ))}
         </ol>
+        {stream.live.length > 0 && (
+          <ol aria-label="Replies in progress" className="mt-3 space-y-3">
+            {stream.live.map((r) => (
+              <LiveReply key={r.runId} run={r} agent={r.agentId ? byId.get(r.agentId) : undefined} onDismiss={() => stream.dismiss(r.runId)} />
+            ))}
+          </ol>
+        )}
         <div ref={bottom} />
       </div>
-      <Composer pid={pid} />
+      <Composer pid={pid} onSent={stream.follow} />
     </div>
   );
 }
@@ -83,20 +93,40 @@ export function MessageItem({ message, agent }: { message: Message; agent?: Agen
   );
 }
 
-function Composer({ pid }: { pid: number }) {
+function LiveReply({ run, agent, onDismiss }: { run: LiveRun; agent?: Agent; onDismiss: () => void }) {
+  return (
+    <li aria-label={`Reply from @${run.handle}`} className="mr-12 rounded-md border border-dashed border-border p-3">
+      <div className="mb-1 flex items-center gap-2">
+        {agent ? <AgentBadge agent={agent} /> : <span className="text-xs font-medium">@{run.handle}</span>}
+        <span className="text-xs text-muted-foreground">
+          {run.status === "failed" ? "Couldn't finish" : run.text ? "Writing…" : "Thinking…"}
+        </span>
+        {run.status === "failed" && (
+          <Button variant="ghost" size="sm" className="ml-auto" onClick={onDismiss}>
+            Dismiss
+          </Button>
+        )}
+      </div>
+      {run.text && <p className="whitespace-pre-wrap break-words text-sm">{run.text}</p>}
+      {run.error && (
+        <p role="alert" className="text-sm text-destructive">
+          {run.error}
+        </p>
+      )}
+    </li>
+  );
+}
+
+function Composer({ pid, onSent }: { pid: number; onSent: (messageId: number) => void }) {
   const client = useQueryClient();
   const [text, setText] = useState("");
   const send = useMutation({
     mutationFn: (content: string) => api.messages.send(pid, content),
     onSuccess: (message) => {
       setText("");
-      // Put the new message at the newest end at once; replies arrive with the next refresh.
-      client.setQueryData<InfiniteData<MessagePage>>(messagesKey(pid), (data) =>
-        data
-          ? { ...data, pages: [{ ...data.pages[0], items: [message, ...data.pages[0].items] }, ...data.pages.slice(1)] }
-          : data,
-      );
-      client.invalidateQueries({ queryKey: messagesKey(pid) });
+      // Show the new message at once, then follow the replies as they stream in.
+      client.setQueryData<InfiniteData<MessagePage>>(messagesKey(pid), (data) => addMessage(data, message));
+      onSent(message.id);
     },
   });
   const submit = (e?: FormEvent) => {
