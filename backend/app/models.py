@@ -85,6 +85,8 @@ class Message(Base):
     agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"))
     content: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+    # The task this message is about, if the owner chose one (AD-119).
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"), index=True, default=None)
 
     agent: Mapped[Agent | None] = relationship()
     runs: Mapped[list["Run"]] = relationship(
@@ -124,6 +126,8 @@ class Run(Base):
     tokens_in: Mapped[int] = mapped_column(Integer, default=0)
     tokens_out: Mapped[int] = mapped_column(Integer, default=0)
     cost_micros: Mapped[int] = mapped_column(Integer, default=0)
+    # The task the run worked on, taken from the owner's message (AD-119).
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"), index=True, default=None)
 
     message: Mapped[Message] = relationship(back_populates="runs", foreign_keys=[message_id])
     agent: Mapped[Agent | None] = relationship()

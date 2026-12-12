@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 from app.auth import require_owner
 from app.chat.service import dispatch
 from app.deps import get_db
-from app.errors import not_found
-from app.models import Message
+from app.errors import ApiError, not_found
+from app.models import Message, Task
 from app.routes.projects import get_project
 from app.schemas import MessageCreate, MessageOut, MessagePage
 
@@ -53,7 +53,14 @@ def post_message(
     db: Session = Depends(get_db),
 ):
     get_project(db, project_id)
-    message = Message(project_id=project_id, sender_type="user", content=body.content)
+    if body.task_id is not None:
+        task = db.get(Task, body.task_id)
+        if task is None or task.project_id != project_id:
+            raise ApiError(
+                422, "validation_error", "The task must belong to this project.",
+                [{"field": "task_id", "message": f"Task {body.task_id} is not in this project."}],
+            )
+    message = Message(project_id=project_id, sender_type="user", content=body.content, task_id=body.task_id)
     db.add(message)
     db.commit()
     request.app.state.streams.open(message.id)  # open now, so a browser that connects right away sees it all

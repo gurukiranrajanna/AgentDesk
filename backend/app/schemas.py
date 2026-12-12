@@ -137,6 +137,8 @@ class KeyTestResult(Out):
 
 class MessageCreate(In):
     content: str = Field(min_length=1, max_length=20000)
+    # Link the message, and the agent runs it starts, to a task (AD-119).
+    task_id: int | None = Field(default=None, ge=1)
 
 
 class MessageOut(Out):
@@ -146,6 +148,7 @@ class MessageOut(Out):
     agent_id: int | None
     content: str
     created_at: datetime
+    task_id: int | None
 
 
 class MessagePage(BaseModel):
@@ -174,6 +177,7 @@ class RunOut(Out):
     tokens_in: int
     tokens_out: int
     cost_usd: float
+    task_id: int | None
 
 
 def _known_zone(value: str) -> str:
@@ -242,3 +246,9 @@ class TaskOut(Out):
     owner_agent_id: int | None
     created_at: datetime
     updated_at: datetime
+
+
+class TaskDetail(TaskOut):
+    """One task with the agent runs that worked on it (AD-119)."""
+
+    runs: list[RunOut]

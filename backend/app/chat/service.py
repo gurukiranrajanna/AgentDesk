@@ -35,6 +35,7 @@ class ChatService:
     # AD-80: where the daily cap and time zone come from; None means no cap check.
     defaults: "Settings | None" = None
     capped: bool = False
+    task_id: int | None = None
 
     def emit(self, name: str, data: dict) -> None:
         if self.stream is not None:
@@ -46,6 +47,7 @@ class ChatService:
         if message is None:
             return
         project = self.db.get(Project, message.project_id)
+        self.task_id = message.task_id  # AD-119: runs and replies for this message belong to its task
         memory.save_from_message(self.db, message)  # AD-24
         queue: deque[tuple[Message, Agent, int]] = deque()
         self._enqueue(queue, project, message, route(self.db, project, message.content), depth=0)
@@ -102,6 +104,7 @@ class ChatService:
             agent_id=agent.id,
             kind="agent",
             depth=depth,
+            task_id=self.task_id,
             status="running",
             input=redact(trigger.content),
             started_at=utcnow(),
@@ -135,7 +138,9 @@ class ChatService:
 
         self._charge(run, key.id, result.model, result.usage)
         text = redact(result.text, [api_key])
-        reply = Message(project_id=agent.project_id, sender_type="agent", agent_id=agent.id, content=text)
+        reply = Message(
+            project_id=agent.project_id, sender_type="agent", agent_id=agent.id, content=text, task_id=self.task_id
+        )
         self.db.add(reply)
         self.db.flush()
         run.reply_message_id = reply.id
