@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-32-flow-secret-header` (AD-32, PR #46 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-30-flow-webhook-call` (AD-30, PR #47 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-32: Secret header on n8n webhook calls**
+**AD-30: N8n webhook call in wait-for-result mode**
 
-Every webhook call sends X-AgentDesk-Flow-Secret over HTTPS, and no call is made until AGENTDESK_FLOW_SECRET (16+ characters) is set. The secret never appears in settings output or errors.
+@flow:name, from the owner or as an agent's handoff line, calls the flow's webhook, waits for the answer (60 seconds by default) and posts it in chat as "@flow:name finished:". Timeouts, HTTP errors, a refused secret, redirects, unknown or turned-off flows and non-allowlisted URLs each get a plain error in chat, and every call is a run with kind flow.
 
 ## Built so far
 
@@ -60,6 +60,7 @@ Every webhook call sends X-AgentDesk-Flow-Secret over HTTPS, and no call is made
 44. AD-72: Flows table
 45. AD-31: N8n webhook URL allowlist
 46. AD-32: Secret header on n8n webhook calls
+47. AD-30: N8n webhook call in wait-for-result mode
 
 ## Run it
 
