@@ -8,6 +8,7 @@ export { useProjectId } from "@/lib/hooks";
 
 const tabs = [
   { to: "", label: "Chat", end: true },
+  { to: "board", label: "Board" },
   { to: "artifacts", label: "Artifacts" },
   { to: "agents", label: "Agents" },
 ];
@@ -58,9 +59,9 @@ export function ProjectPage() {
             </NavLink>
           ))}
         </nav>
-        <section className="min-h-0 flex-1 overflow-auto">
+        <div className="min-h-0 flex-1 overflow-auto">
           <Outlet />
-        </section>
+        </div>
       </div>
     </div>
   );
