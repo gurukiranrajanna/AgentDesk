@@ -1,5 +1,6 @@
 """Pydantic v2 request and response models."""
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
@@ -213,3 +214,31 @@ class MemoryFactOut(Out):
     content: str
     source_message_id: int | None
     created_at: datetime
+
+
+TaskStatus = Literal["todo", "in_progress", "in_review", "done"]
+
+
+class TaskCreate(In):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=20000)
+    status: TaskStatus = "todo"
+    owner_agent_id: int | None = Field(default=None, ge=1)
+
+
+class TaskUpdate(In):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=20000)
+    status: TaskStatus | None = None
+    owner_agent_id: int | None = Field(default=None, ge=1)
+
+
+class TaskOut(Out):
+    id: int
+    project_id: int
+    title: str
+    description: str
+    status: str
+    owner_agent_id: int | None
+    created_at: datetime
+    updated_at: datetime

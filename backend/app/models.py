@@ -14,6 +14,7 @@ def utcnow() -> datetime:
 SENDER_TYPES = ("user", "agent", "system")
 RUN_KINDS = ("agent", "flow")
 RUN_STATUSES = ("queued", "running", "done", "failed")
+TASK_STATUSES = ("todo", "in_progress", "in_review", "done")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -179,3 +180,21 @@ class MemoryFact(Base):
         ForeignKey("messages.id", ondelete="SET NULL"), default=None
     )
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class Task(Base):
+    """A piece of work in a project, with an owner agent and a status (AD-26)."""
+
+    __tablename__ = "tasks"
+    __table_args__ = (CheckConstraint(_in("status", TASK_STATUSES), name="status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(12), default="todo")
+    owner_agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+    owner: Mapped[Agent | None] = relationship()
