@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-121-routing-tests` (AD-121, PR #73 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-122-project-agent-tests` (AD-122, PR #74 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-121: Tests for @ routing and chat**
+**AD-122: Tests for projects, agents and the starter team**
 
-backend/tests/acceptance/test_ad121_routing.py checks each @ form and both delegation limits through the chat API. TESTING.md maps each testing ticket to its tests.
+An acceptance module checks all four project actions, duplicate handles on create and edit, and the five starter agents.
 
 ## Built so far
 
@@ -87,6 +87,7 @@ backend/tests/acceptance/test_ad121_routing.py checks each @ form and both deleg
 71. AD-108: Project header with counts and model
 72. AD-79: Daily spend cap in Settings
 73. AD-121: Tests for @ routing and chat
+74. AD-122: Tests for projects, agents and the starter team
 
 ## Run it
 
