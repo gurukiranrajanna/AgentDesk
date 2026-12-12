@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-16-test-key` (AD-16, PR #21 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-95-llm-timeouts` (AD-95, PR #22 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-16: Test key action**
+**AD-95: Timeouts and retries for LLM calls**
 
-POST /api/keys/{id}/test makes one cheap provider call and returns ok with the model, or ok false with a code and a plain message such as "The provider rejected the API key".
+Every provider call stops after AGENTDESK_LLM_TIMEOUT_SECONDS (default 120, connect capped at 10) with a timeout error, and transient failures are retried up to AGENTDESK_LLM_MAX_RETRIES times (default 2). A bad key is never retried.
 
 ## Built so far
 
@@ -35,6 +35,7 @@ POST /api/keys/{id}/test makes one cheap provider call and returns ok with the m
 19. AD-17: AgentRunner interface and Claude runner
 20. AD-18: Stub runner for offline tests
 21. AD-16: Test key action
+22. AD-95: Timeouts and retries for LLM calls
 
 ## Run it
 
@@ -52,7 +53,7 @@ pytest -q                   # backend tests
 
 ### Settings
 
-Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`.
+Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`.
 
 Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
 
