@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-87-project-delete-cascade` (AD-87, PR #13 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-13-agent-crud` (AD-13, PR #14 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-87: Project delete cascade rules**
+**AD-13: Agent CRUD with unique handle per project**
 
-Tests prove deleting a project leaves no orphaned rows and keeps the owner's LLM keys, and every table that points at projects must cascade.
+The owner can create, list, edit and delete agents with a name, handle, colour and system prompt. A duplicate handle in the same project is rejected with 409 and a field detail.
 
 ## Built so far
 
@@ -27,6 +27,7 @@ Tests prove deleting a project leaves no orphaned rows and keeps the owner's LLM
 11. AD-84: Security headers and CSP
 12. AD-12: Project CRUD
 13. AD-87: Project delete cascade rules
+14. AD-13: Agent CRUD with unique handle per project
 
 ## Run it
 
