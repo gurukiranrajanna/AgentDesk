@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-130-runner-stream-tests` (AD-130, PR #82 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-131-e2e-tests` (AD-131, PR #83 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-130: Tests for the runner, streaming and timeouts**
+**AD-131: End-to-end browser test for the V1 demo**
 
-An acceptance module runs a chat with its stream while all network connections are blocked, and sends a chat message to a local provider that takes 3 seconds, checking the run stops at the 0.5 second timeout and says so in chat.
+npm run e2e starts a throwaway backend (stub runner, temporary database, made-up secrets) and the dev server, then signs up, adds a key, creates a project, adds the starter team, chats with @ceo, approves the request and an artifact, moves a task to Done and signs out.
 
 ## Built so far
 
@@ -96,6 +96,7 @@ An acceptance module runs a chat with its stream while all network connections a
 80. AD-128: Security tests that fail when a control is removed
 81. AD-129: Tests for the daily spend cap
 82. AD-130: Tests for the runner, streaming and timeouts
+83. AD-131: End-to-end browser test for the V1 demo
 
 ## Run it
 
@@ -127,7 +128,10 @@ npm install
 npm run dev        # http://127.0.0.1:5173
 npm test           # unit and component tests (Vitest)
 npm run build      # type check and production build into dist/
+npm run e2e        # end-to-end browser test of the V1 demo (Playwright)
 ```
+
+Before the first `npm run e2e`, run `npx playwright install chromium`. The test starts its own backend with `python3`, so point `AGENTDESK_PYTHON` at the backend's virtualenv Python if `python3` doesn't have its packages.
 
 ## More
 
