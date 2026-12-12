@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.chat.routing import AgentTarget, route
+from app.chat.routing import AgentTarget, UnknownTarget, route
 from app.crypto import KeyCipher
 from app.keys import key_for_project
 from app.models import Agent, Message, Project, Run, utcnow
@@ -30,9 +30,20 @@ class ChatService:
         if message is None:
             return
         project = self.db.get(Project, message.project_id)
-        for target in route(self.db, project, message.content):
+        targets = route(self.db, project, message.content)
+        unknown = [t for t in targets if isinstance(t, UnknownTarget)]
+        if unknown:
+            self.unknown_handles(project, unknown)
+        for target in targets:
             if isinstance(target, AgentTarget):
                 self.run_agent(message, target.agent, depth=0)
+
+    def unknown_handles(self, project: Project, unknown: list[UnknownTarget]) -> Message:
+        """AD-10: an @ that matches nothing gets a reply naming it, never a silent drop."""
+        handles = self.db.scalars(select(Agent.handle).where(Agent.project_id == project.id).order_by(Agent.id)).all()
+        lines = [t.reason for t in unknown]
+        lines.append("Agents here: " + ", ".join(f"@{h}" for h in handles) + "." if handles else "This project has no agents yet.")
+        return self.system_message(project.id, " ".join(lines))
 
     def run_agent(self, trigger: Message, agent: Agent, depth: int, on_text: Callable[[str], None] | None = None) -> Message | None:
         """Run one agent on one message. Always leaves a run record; returns the reply if there is one."""
