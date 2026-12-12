@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-141-ci-frontend-job` (AD-141, a CI/CD ticket stacked on top of the V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-142-ci-security-scan` (AD-142, a CI/CD ticket stacked on top of the V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-141: CI frontend job with typecheck, ESLint, unit tests and build**
+**AD-142: CI security job with gitleaks, pip-audit and npm audit**
 
-The frontend job installs with npm ci (cached), then runs the TypeScript typecheck, ESLint, the Vitest unit tests and the production build. ESLint is new: typescript-eslint doesn't support TypeScript 7 yet, so its packages live in frontend/lint with their own TypeScript 5.9 for parsing, while the app still builds with TypeScript 7. npm run lint runs it; the existing code passes with one small change in a test helper.
+The security job runs gitleaks over the commits to catch a committed secret, pip-audit on the backend dependencies, and npm audit at high severity on the frontend and its ESLint packages. Any leaked secret or high-severity known vulnerability fails the check. All three scans of the dependencies came back clean today.
 
 ## Built so far
 
@@ -100,6 +100,7 @@ The frontend job installs with npm ci (cached), then runs the TypeScript typeche
 84. AD-139: CI workflow skeleton with backend, frontend and security jobs
 85. AD-140: CI backend job with Ruff, pytest and a migration check
 86. AD-141: CI frontend job with typecheck, ESLint, unit tests and build
+87. AD-142: CI security job with gitleaks, pip-audit and npm audit
 
 ## Run it
 
@@ -144,4 +145,4 @@ Before the first `npm run e2e`, run `npx playwright install chromium`. The test 
 - `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
 - `TESTING.md` maps each testing ticket to its tests.
 - `python scripts/check_security_tests.py` (in `backend/`) checks that each security control has a test that fails without it.
-- CI runs three jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), frontend (typecheck, ESLint, unit tests, build), and a security job filled in by AD-142.
+- CI runs three jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), frontend (typecheck, ESLint, unit tests, build), and security (gitleaks, pip-audit, npm audit).

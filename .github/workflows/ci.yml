@@ -76,9 +76,34 @@ jobs:
       - name: Build
         run: npm run build
 
+  # Fails on a committed secret or a high-severity known vulnerability in a dependency (AD-142).
   security:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # gitleaks lists the pull request's commits
     steps:
       - uses: actions/checkout@v4
-      - name: Placeholder until the scans land (AD-142)
-        run: echo "Secret and dependency scans are added in AD-142."
+        with:
+          fetch-depth: 0 # gitleaks reads the commits, not just the files
+      - name: Secrets (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Backend dependencies (pip-audit)
+        working-directory: backend
+        run: |
+          pip install pip-audit
+          pip-audit .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Frontend dependencies (npm audit)
+        working-directory: frontend
+        run: |
+          npm audit --audit-level=high
+          npm audit --audit-level=high --prefix lint
