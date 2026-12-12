@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.chat.events import MessageStream
 from app.chat.routing import AgentTarget, Target, UnknownTarget, route
 from app.crypto import KeyCipher
 from app.keys import key_for_project
@@ -27,6 +28,11 @@ class ChatService:
     runner_factory: RunnerFactory
     cipher: KeyCipher
     max_steps: int = 12  # AD-9: agent runs allowed per owner message, handoffs included
+    stream: "MessageStream | None" = None  # AD-91: live events for the owner message being handled
+
+    def emit(self, name: str, data: dict) -> None:
+        if self.stream is not None:
+            self.stream.publish(name, data)
 
     def handle(self, message_id: int) -> None:
         """Answer one owner message, then follow agent handoffs breadth first within the limits."""
@@ -93,6 +99,7 @@ class ChatService:
         )
         self.db.add(run)
         self.db.commit()
+        self.emit("run", {"run_id": run.id, "agent_id": agent.id, "handle": agent.handle, "depth": depth})
 
         project = self.db.get(Project, agent.project_id)
         key = key_for_project(self.db, project)
@@ -100,8 +107,13 @@ class ChatService:
             return self._fail(run, agent, NO_KEY)
         api_key = self.cipher.decrypt(key.encrypted_key)
 
+        def tokens(text: str) -> None:
+            self.emit("token", {"run_id": run.id, "text": text})
+            if on_text is not None:
+                on_text(text)
+
         try:
-            result = self.runner_factory(api_key).run(self._request(trigger, agent, project), on_text=on_text)
+            result = self.runner_factory(api_key).run(self._request(trigger, agent, project), on_text=tokens)
         except RunnerError as exc:
             return self._fail(run, agent, exc.message)
 
@@ -114,12 +126,22 @@ class ChatService:
         run.status = "done"
         run.finished_at = utcnow()
         self.db.commit()
+        self.emit("run_done", {"run_id": run.id, "status": "done", "reply_message_id": reply.id, "error": ""})
+        self.emit_message(reply)
         return reply
+
+    def emit_message(self, message: Message) -> None:
+        self.emit("message", {
+            "id": message.id, "project_id": message.project_id, "sender_type": message.sender_type,
+            "agent_id": message.agent_id, "content": message.content, "created_at": message.created_at.isoformat(),
+        })
 
     def _fail(self, run: Run, agent: Agent, error: str) -> None:
         run.status = "failed"
         run.error = error
         run.finished_at = utcnow()
+        self.db.commit()
+        self.emit("run_done", {"run_id": run.id, "status": "failed", "reply_message_id": None, "error": error})
         self.system_message(agent.project_id, f"@{agent.handle} could not reply: {error}")
         return None
 
@@ -127,6 +149,7 @@ class ChatService:
         message = Message(project_id=project_id, sender_type="system", content=content)
         self.db.add(message)
         self.db.commit()
+        self.emit_message(message)
         return message
 
     def _request(self, trigger: Message, agent: Agent, project: Project) -> RunRequest:
@@ -171,7 +194,12 @@ def _handoff_lines(text: str) -> str:
 
 def dispatch(state, message_id: int) -> None:
     """Background entry point: a fresh session per posted message."""
-    with state.db.SessionLocal() as db:
-        ChatService(db, state.runner_factory, state.cipher, max_steps=state.settings.max_steps_per_message).handle(
-            message_id
-        )
+    stream = state.streams.open(message_id)
+    try:
+        with state.db.SessionLocal() as db:
+            ChatService(
+                db, state.runner_factory, state.cipher,
+                max_steps=state.settings.max_steps_per_message, stream=stream,
+            ).handle(message_id)
+    finally:
+        stream.close()

@@ -4,13 +4,16 @@ A posted message is answered in the background by the chat service (AD-11).
 """
 from typing import Annotated
 
+import anyio
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import require_owner
 from app.chat.service import dispatch
 from app.deps import get_db
+from app.errors import not_found
 from app.models import Message
 from app.routes.projects import get_project
 from app.schemas import MessageCreate, MessageOut, MessagePage
@@ -53,5 +56,41 @@ def post_message(
     message = Message(project_id=project_id, sender_type="user", content=body.content)
     db.add(message)
     db.commit()
+    request.app.state.streams.open(message.id)  # open now, so a browser that connects right away sees it all
     background.add_task(dispatch, request.app.state, message.id)
     return message
+
+
+HEARTBEAT_SECONDS = 15.0
+
+
+@router.get("/{message_id}/stream")
+async def stream_message(project_id: int, message_id: int, request: Request, db: Session = Depends(get_db)):
+    """Server-sent events for one owner message (AD-91): runs, reply tokens, new messages, then done."""
+    message = db.get(Message, message_id)
+    if message is None or message.project_id != project_id:
+        raise not_found("Message", message_id)
+    stream = request.app.state.streams.get(message_id)
+
+    async def events():
+        if stream is None:  # finished before this server started, or long ago
+            yield "event: done\ndata: {}\n\n"
+            return
+        seen = 0
+        while True:
+            new, done = await anyio.to_thread.run_sync(stream.wait, seen, HEARTBEAT_SECONDS)
+            for event in new:
+                yield event.sse()
+            seen += len(new)
+            if done and not new:
+                return
+            if not new:
+                if await request.is_disconnected():
+                    return
+                yield ": keep-alive\n\n"
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

@@ -1,6 +1,7 @@
 """FastAPI application factory."""
 from fastapi import FastAPI
 
+from app.chat.events import StreamHub
 from app.config import Settings, check_required_secrets, get_settings
 from app import csrf, errors, headers, security_net
 from app.crypto import KeyCipher
@@ -21,6 +22,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.cipher = KeyCipher(settings.master_key.get_secret_value())
     app.state.login_limiter = LoginLimiter()
     app.state.runner_factory = make_runner_factory(settings)  # AD-17/AD-18
+    app.state.streams = StreamHub()  # AD-91
     security_net.install(app, settings.cors_origins)
     errors.install(app)
     csrf.install(app)
