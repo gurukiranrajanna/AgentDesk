@@ -121,3 +121,27 @@ class Run(Base):
 
     message: Mapped[Message] = relationship(back_populates="runs", foreign_keys=[message_id])
     agent: Mapped[Agent | None] = relationship()
+
+
+class UsageRecord(Base):
+    """One model call: its tokens, its estimated cost and when it happened (AD-73).
+
+    Cost is kept in micro-dollars (millionths of a US dollar) so sums stay exact.
+    The row is not owned by a project: deleting a project keeps its spend, so the
+    daily cap can't be reset by deleting and recreating a project.
+    """
+
+    __tablename__ = "usage"
+    __table_args__ = (
+        CheckConstraint("tokens_in >= 0 AND tokens_out >= 0", name="tokens"),
+        CheckConstraint("cost_micros >= 0", name="cost"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"), index=True, default=None)
+    llm_key_id: Mapped[int | None] = mapped_column(ForeignKey("llm_keys.id", ondelete="SET NULL"), default=None)
+    model: Mapped[str] = mapped_column(String(80))
+    tokens_in: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_out: Mapped[int] = mapped_column(Integer, default=0)
+    cost_micros: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
