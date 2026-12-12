@@ -173,3 +173,31 @@ class RunOut(Out):
     tokens_in: int
     tokens_out: int
     cost_usd: float
+
+
+def _known_zone(value: str) -> str:
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise ValueError("Use a time zone name such as Asia/Kolkata or UTC.") from None
+    return value
+
+
+class SettingsUpdate(In):
+    """Send only what changes. A cap of null removes the cap (AD-94)."""
+
+    daily_spend_cap_usd: float | None = Field(default=None, ge=0, le=10_000)
+    timezone: str | None = Field(default=None, min_length=1, max_length=60)
+
+    @field_validator("timezone")
+    @classmethod
+    def _zone(cls, v: str | None) -> str | None:
+        return None if v is None else _known_zone(v)
+
+
+class SettingsOut(BaseModel):
+    daily_spend_cap_usd: float | None
+    timezone: str
+    spend_today_usd: float

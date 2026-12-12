@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     llm_max_retries: int = 2
     # Agent runs allowed per owner message, handoffs included (AD-9).
     max_steps_per_message: int = 12
+    # Starting values for the owner's settings; the settings API overrides them (AD-94).
+    daily_spend_cap_usd: float | None = 5.0
+    owner_timezone: str = "UTC"
 
 
 def check_required_secrets(settings: Settings) -> None:
