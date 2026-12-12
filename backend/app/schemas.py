@@ -132,3 +132,25 @@ class KeyTestResult(Out):
     ok: bool
     model: str | None = None
     error: KeyTestError | None = None
+
+
+class MessageCreate(In):
+    content: str = Field(min_length=1, max_length=20000)
+
+
+class MessageOut(Out):
+    id: int
+    project_id: int
+    sender_type: str
+    agent_id: int | None
+    content: str
+    created_at: datetime
+
+
+class MessagePage(BaseModel):
+    """One page of a project's messages, newest first (AD-88)."""
+
+    items: list[MessageOut]
+    next_cursor: int | None = Field(
+        description="Pass as `before` to get the next, older page. Null when there are no older messages."
+    )
