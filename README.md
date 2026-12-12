@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-94-spend-cap-settings` (AD-94, PR #31 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-80-spend-cap-enforcement` (AD-80, PR #32 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-94: Settings API for the daily spend cap**
+**AD-80: Enforce the daily spend cap**
 
-GET /api/settings returns the daily cap, the owner's time zone and today's spend; PATCH changes only the fields sent, and a null cap removes it.
+Once today's spend reaches the cap, the next run is refused without calling the model, and one system message in chat says the cap is reached and how to carry on. Handoffs still queued for that message stop too.
 
 ## Built so far
 
@@ -45,6 +45,7 @@ GET /api/settings returns the daily cap, the owner's time zone and today's spend
 29. AD-73: Usage table and today's spend
 30. AD-85: Token usage and cost on each run
 31. AD-94: Settings API for the daily spend cap
+32. AD-80: Enforce the daily spend cap
 
 ## Run it
 
