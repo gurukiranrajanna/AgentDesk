@@ -222,5 +222,25 @@ class Artifact(Base):
     title: Mapped[str] = mapped_column(String(200))
     kind: Mapped[str] = mapped_column(String(10), default="doc")
     state: Mapped[str] = mapped_column(String(10), default="draft")
+    # The newest saved version (AD-69).
+    current_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("artifact_versions.id", ondelete="SET NULL", use_alter=True), default=None
+    )
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+    current_version: Mapped["ArtifactVersion | None"] = relationship(foreign_keys=[current_version_id], post_update=True)
+
+
+class ArtifactVersion(Base):
+    """One saved version of an artifact; earlier versions are never changed (AD-69)."""
+
+    __tablename__ = "artifact_versions"
+    __table_args__ = (UniqueConstraint("artifact_id", "version_number"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    artifact_id: Mapped[int] = mapped_column(ForeignKey("artifacts.id", ondelete="CASCADE"), index=True)
+    version_number: Mapped[int] = mapped_column(Integer)
+    content: Mapped[str] = mapped_column(Text)
+    created_by_agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
