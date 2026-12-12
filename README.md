@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-35-nightly-backup` (AD-35, PR #52 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-115-project-summary` (AD-115, PR #53 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-35: Nightly SQLite backup to a local folder**
+**AD-115: Project summary endpoint**
 
-Once a night, after 02:00 in the owner's time zone, AgentDesk writes backups/agentdesk-YYYY-MM-DD.db and keeps the newest 14. If the laptop slept through 02:00 it catches up when it wakes. GET /api/backups lists them and POST takes one now.
+GET /api/projects/{id}/summary returns the number of agents, open tasks, approvals waiting, the model and whether a key is set (last four characters and whether it's the project's or the default).
 
 ## Built so far
 
@@ -66,6 +66,7 @@ Once a night, after 02:00 in the owner's time zone, AgentDesk writes backups/age
 50. AD-34: Daily-standup flow
 51. AD-76: Prompt-injection guard and approval for risky flows
 52. AD-35: Nightly SQLite backup to a local folder
+53. AD-115: Project summary endpoint
 
 ## Run it
 
