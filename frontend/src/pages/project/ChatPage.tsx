@@ -7,6 +7,7 @@ import type { Agent, Message, MessagePage } from "@/lib/types";
 import { formatTime } from "@/lib/utils";
 import { AgentBadge } from "@/components/AgentBadge";
 import { RunLog } from "@/components/RunLog";
+import { FlowLauncher } from "@/components/FlowLauncher";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorNote } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/input";
@@ -158,8 +159,8 @@ function Composer({ pid, onSent }: { pid: number; onSent: (messageId: number) =>
   const [text, setText] = useState("");
   const send = useMutation({
     mutationFn: (content: string) => api.messages.send(pid, content),
-    onSuccess: (message) => {
-      setText("");
+    onSuccess: (message, content) => {
+      if (content === text.trim()) setText("");
       // Show the new message at once, then follow the replies as they stream in.
       client.setQueryData<InfiniteData<MessagePage>>(messagesKey(pid), (data) => addMessage(data, message));
       onSent(message.id);
@@ -177,9 +178,10 @@ function Composer({ pid, onSent }: { pid: number; onSent: (messageId: number) =>
     }
   };
   return (
-    <form onSubmit={submit} className="space-y-2 border-t border-border p-3">
+    <div className="space-y-2 border-t border-border p-3">
       <ErrorNote error={send.error} />
-      <div className="flex items-end gap-2">
+      <FlowLauncher pid={pid} busy={send.isPending} onStart={(content) => send.mutate(content)} />
+      <form onSubmit={submit} className="flex items-end gap-2">
         <Textarea
           aria-label="Message"
           placeholder="Message an agent with @handle. Enter sends, Shift+Enter adds a line."
@@ -193,7 +195,7 @@ function Composer({ pid, onSent }: { pid: number; onSent: (messageId: number) =>
         <Button type="submit" disabled={!text.trim() || send.isPending}>
           Send
         </Button>
-      </div>
-    </form>
+      </form>
+    </div>
   );
 }
