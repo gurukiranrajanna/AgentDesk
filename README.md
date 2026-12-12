@@ -1,16 +1,18 @@
 # AgentDesk
 
+[![CI](https://github.com/gurukiranrajanna/AgentDesk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gurukiranrajanna/AgentDesk/actions/workflows/ci.yml)
+
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-143-ci-e2e-on-main` (AD-143, a CI/CD ticket stacked on top of the V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-145-ci-status-badge` (AD-145, a CI/CD ticket stacked on top of the V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-143: Run the Playwright end-to-end test in CI on main only**
+**AD-145: CI status badge at the top of the README**
 
-An e2e job runs the V1 end-to-end browser test on pushes to main and is skipped on pull requests, so PR checks stay fast. It installs the backend, the frontend and Chromium, and when the test fails it uploads the Playwright HTML report and traces as a build artifact kept for 14 days.
+The README opens with a GitHub Actions badge that shows whether CI on main is passing and links to the runs. It shows no status until the CI workflow reaches main.
 
 ## Built so far
 
@@ -102,6 +104,7 @@ An e2e job runs the V1 end-to-end browser test on pushes to main and is skipped 
 86. AD-141: CI frontend job with typecheck, ESLint, unit tests and build
 87. AD-142: CI security job with gitleaks, pip-audit and npm audit
 88. AD-143: Run the Playwright end-to-end test in CI on main only
+89. AD-145: CI status badge at the top of the README
 
 ## Run it
 
