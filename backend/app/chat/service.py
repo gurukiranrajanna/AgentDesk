@@ -16,7 +16,9 @@ from app.redact import redact
 from app.runners import RunnerError, RunRequest, Turn, Usage
 from app.runners.factory import RunnerFactory
 from app.templates import TEAM_RULES
-from app.usage import record_usage
+from app import owner_settings
+from app.config import Settings
+from app.usage import record_usage, spend_today_micros
 
 HISTORY_LIMIT = 30
 MAX_DEPTH = 3  # AD-9: the owner's message starts depth 0; handoffs stop at depth 3
@@ -30,6 +32,9 @@ class ChatService:
     cipher: KeyCipher
     max_steps: int = 12  # AD-9: agent runs allowed per owner message, handoffs included
     stream: "MessageStream | None" = None  # AD-91: live events for the owner message being handled
+    # AD-80: where the daily cap and time zone come from; None means no cap check.
+    defaults: "Settings | None" = None
+    capped: bool = False
 
     def emit(self, name: str, data: dict) -> None:
         if self.stream is not None:
@@ -56,6 +61,8 @@ class ChatService:
                 return
             steps += 1
             reply = self.run_agent(trigger, agent, depth)
+            if self.capped:
+                return  # AD-80: one refusal message, and nothing else runs today
             if reply is None:
                 continue
             handoffs = [t for t in route(self.db, project, _handoff_lines(reply.content))
@@ -102,6 +109,11 @@ class ChatService:
         self.db.commit()
         self.emit("run", {"run_id": run.id, "agent_id": agent.id, "handle": agent.handle, "depth": depth})
 
+        over_cap = self.cap_message()
+        if over_cap is not None:
+            self.capped = True
+            return self._fail(run, agent, over_cap)
+
         project = self.db.get(Project, agent.project_id)
         key = key_for_project(self.db, project)
         if key is None:
@@ -133,6 +145,23 @@ class ChatService:
         self.emit("run_done", {"run_id": run.id, "status": "done", "reply_message_id": reply.id, "error": ""})
         self.emit_message(reply)
         return reply
+
+    def cap_message(self) -> str | None:
+        """AD-80: a message to show when today's spend has reached the daily cap, else None."""
+        if self.defaults is None:
+            return None
+        current = owner_settings.load(self.db, self.defaults)
+        cap = current.cap_micros
+        if cap is None:
+            return None
+        spent = spend_today_micros(self.db, current.timezone)
+        if spent < cap:
+            return None
+        return (
+            f"Today's spend of ${spent / 1_000_000:.2f} has reached the daily cap of "
+            f"${cap / 1_000_000:.2f}, so new agent runs are paused until tomorrow "
+            f"({current.timezone}). Raise the cap in Settings to carry on today."
+        )
 
     def _charge(self, run: Run, key_id: int, model: str, usage: Usage) -> None:
         """AD-85: put the call's tokens and cost on the run, and log it for the daily cap (AD-73)."""
@@ -211,7 +240,7 @@ def dispatch(state, message_id: int) -> None:
         with state.db.SessionLocal() as db:
             ChatService(
                 db, state.runner_factory, state.cipher,
-                max_steps=state.settings.max_steps_per_message, stream=stream,
+                max_steps=state.settings.max_steps_per_message, stream=stream, defaults=state.settings,
             ).handle(message_id)
     finally:
         stream.close()
