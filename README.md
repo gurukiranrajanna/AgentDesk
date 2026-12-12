@@ -2,15 +2,15 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-18-stub-runner` (AD-18, PR #20 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-16-test-key` (AD-16, PR #21 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-18: Stub runner for offline tests**
+**AD-16: Test key action**
 
-A StubRunner answers with scripted replies (text, a function, or an error) and then echoes the last message. AGENTDESK_RUNNER=stub makes the whole app work offline, and the test suite always uses it.
+POST /api/keys/{id}/test makes one cheap provider call and returns ok with the model, or ok false with a code and a plain message such as "The provider rejected the API key".
 
 ## Built so far
 
@@ -34,6 +34,7 @@ A StubRunner answers with scripted replies (text, a function, or an error) and t
 18. AD-83: Redact secrets from logs and run records
 19. AD-17: AgentRunner interface and Claude runner
 20. AD-18: Stub runner for offline tests
+21. AD-16: Test key action
 
 ## Run it
 
