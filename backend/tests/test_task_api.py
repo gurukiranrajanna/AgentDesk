@@ -8,7 +8,7 @@ def new(client, pid, title, **extra):
 
 def test_board_list_is_grouped_by_status_and_filterable(owner_client):
     pid = setup_team(owner_client)
-    a, b, c = new(owner_client, pid, "A"), new(owner_client, pid, "B"), new(owner_client, pid, "C")
+    a, _b, c = new(owner_client, pid, "A"), new(owner_client, pid, "B"), new(owner_client, pid, "C")
     owner_client.patch(f"/api/projects/{pid}/tasks/{a}", json={"status": "done"})
     owner_client.patch(f"/api/projects/{pid}/tasks/{c}", json={"status": "in_progress"})
     board = owner_client.get(f"/api/projects/{pid}/tasks").json()

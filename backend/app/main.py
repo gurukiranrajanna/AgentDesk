@@ -4,16 +4,32 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-from app.chat.events import StreamHub
-from app.config import Settings, check_required_secrets, get_settings
 from app import csrf, errors, headers, owner_settings, security_net
 from app.backup import NightlyBackup
+from app.chat.events import StreamHub
+from app.config import Settings, check_required_secrets, get_settings
 from app.crypto import KeyCipher
 from app.db import Database
 from app.ratelimit import LoginLimiter
 from app.redact import install_logging_filter
+from app.routes import (
+    agents,
+    approvals,
+    artifacts,
+    auth,
+    backups,
+    flows,
+    health,
+    keys,
+    memory,
+    messages,
+    projects,
+    runs,
+    summary,
+    tasks,
+)
+from app.routes import settings as settings_routes
 from app.runners.factory import make_runner_factory
-from app.routes import agents, approvals, artifacts, auth, backups, flows, health, keys, memory, messages, projects, runs, settings as settings_routes, summary, tasks
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

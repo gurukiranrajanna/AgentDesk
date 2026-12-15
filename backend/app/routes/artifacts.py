@@ -13,8 +13,15 @@ from app.errors import ApiError, not_found
 from app.models import Approval, Artifact, ArtifactVersion, Task
 from app.routes.projects import get_project
 from app.schemas import (
-    ArtifactCreate, ArtifactDetail, ArtifactOut, ArtifactState, ArtifactStateChange, ArtifactStateResult,
-    ArtifactUpdate, VersionCreate, VersionOut,
+    ArtifactCreate,
+    ArtifactDetail,
+    ArtifactOut,
+    ArtifactState,
+    ArtifactStateChange,
+    ArtifactStateResult,
+    ArtifactUpdate,
+    VersionCreate,
+    VersionOut,
 )
 
 router = APIRouter(

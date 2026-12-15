@@ -4,6 +4,7 @@ Revision ID: 0003_users_and_llm_keys
 Revises: 0002_core_tables
 """
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "0003_users_and_llm_keys"

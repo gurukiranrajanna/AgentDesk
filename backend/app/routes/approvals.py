@@ -7,9 +7,9 @@ from sqlalchemy.orm import Session
 
 from app import approvals
 from app.auth import require_owner
+from app.chat.service import ChatService, dispatch, resume_flow
 from app.deps import get_db
 from app.errors import conflict, not_found
-from app.chat.service import ChatService, dispatch, resume_flow
 from app.models import Agent, Approval, Artifact, Message, Run
 from app.routes.projects import get_project
 from app.schemas import ApprovalDecision, ApprovalOut

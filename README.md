@@ -1,16 +1,18 @@
 # AgentDesk
 
+[![CI](https://github.com/gurukiranrajanna/AgentDesk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gurukiranrajanna/AgentDesk/actions/workflows/ci.yml)
+
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-108-project-header` (AD-108, PR #71 of 83 stacked V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-145-ci-status-badge` (AD-145, a CI/CD ticket stacked on top of the V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-108: Project header with counts and model**
+**AD-145: CI status badge at the top of the README**
 
-The header shows agents, open tasks and approvals waiting, plus the model and which key is in use, or a link to add one. The counts update when a task moves or an approval is decided.
+The README opens with a GitHub Actions badge that shows whether CI on main is passing and links to the runs. It shows no status until the CI workflow reaches main.
 
 ## Built so far
 
@@ -85,6 +87,24 @@ The header shows agents, open tasks and approvals waiting, plus the model and wh
 69. AD-28: Approvals list
 70. AD-107: Flows in the project sidebar
 71. AD-108: Project header with counts and model
+72. AD-79: Daily spend cap in Settings
+73. AD-121: Tests for @ routing and chat
+74. AD-122: Tests for projects, agents and the starter team
+75. AD-123: Tests for run records, history and the error format
+76. AD-124: Tests for artifacts and their states
+77. AD-125: Tests for tasks and the board
+78. AD-126: Tests for approvals
+79. AD-127: Tests for flows and the launcher
+80. AD-128: Security tests that fail when a control is removed
+81. AD-129: Tests for the daily spend cap
+82. AD-130: Tests for the runner, streaming and timeouts
+83. AD-131: End-to-end browser test for the V1 demo
+84. AD-139: CI workflow skeleton with backend, frontend and security jobs
+85. AD-140: CI backend job with Ruff, pytest and a migration check
+86. AD-141: CI frontend job with typecheck, ESLint, unit tests and build
+87. AD-142: CI security job with gitleaks, pip-audit and npm audit
+88. AD-143: Run the Playwright end-to-end test in CI on main only
+89. AD-145: CI status badge at the top of the README
 
 ## Run it
 
@@ -114,11 +134,19 @@ React, TypeScript, Vite and Tailwind, in `frontend/`. Start the backend on `127.
 cd frontend
 npm install
 npm run dev        # http://127.0.0.1:5173
+npm run typecheck  # TypeScript
+npm run lint:install   # once: ESLint's own packages, in lint/
+npm run lint       # ESLint
 npm test           # unit and component tests (Vitest)
 npm run build      # type check and production build into dist/
+npm run e2e        # end-to-end browser test of the V1 demo (Playwright)
 ```
+
+Before the first `npm run e2e`, run `npx playwright install chromium`. The test starts its own backend with `python3`, so point `AGENTDESK_PYTHON` at the backend's virtualenv Python if `python3` doesn't have its packages.
 
 ## More
 
 - `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
-- CI runs the backend tests on every pull request.
+- `TESTING.md` maps each testing ticket to its tests.
+- `python scripts/check_security_tests.py` (in `backend/`) checks that each security control has a test that fails without it.
+- CI runs three jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), frontend (typecheck, ESLint, unit tests, build), and security (gitleaks, pip-audit, npm audit). Pushes to main also run the end-to-end browser test.
