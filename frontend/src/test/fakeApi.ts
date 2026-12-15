@@ -1,11 +1,15 @@
 import { vi } from "vitest";
 
-type Handler = unknown | ((body: any, url: URL) => unknown);
+// Request bodies in tests are free-form JSON that each test reads field by field.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Body = any;
+
+type Handler = unknown | ((body: Body, url: URL) => unknown);
 
 export interface FakeCall {
   method: string;
   path: string;
-  body: any;
+  body: Body;
   headers: Record<string, string>;
 }
 
@@ -36,7 +40,7 @@ export function fakeApi(routes: Record<string, Handler>) {
     if (!key) return json(404, { error: { code: "not_found", message: `No fake for ${method} ${url.pathname}${url.search}` } });
     let handler = routes[key];
     try {
-      if (typeof handler === "function") handler = await (handler as (b: any, u: URL) => unknown)(body, url);
+      if (typeof handler === "function") handler = await (handler as (b: Body, u: URL) => unknown)(body, url);
     } catch (e) {
       if (e instanceof Reply) handler = e;
       else throw e;

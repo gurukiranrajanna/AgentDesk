@@ -22,6 +22,7 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     css: false,
     // Browser end-to-end tests run with Playwright (npm run e2e), not Vitest.
-    exclude: ["e2e/**", "node_modules/**", "dist/**"],
+    // lint/ holds the ESLint toolchain and its own node_modules (AD-141).
+    exclude: ["e2e/**", "node_modules/**", "dist/**", "lint/**"],
   },
 });

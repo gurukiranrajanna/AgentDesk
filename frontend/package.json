@@ -8,6 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
+    "lint": "node lint/node_modules/eslint/bin/eslint.js .",
+    "lint:install": "npm ci --prefix lint",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
