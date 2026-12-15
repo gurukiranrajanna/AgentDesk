@@ -1,16 +1,18 @@
 # AgentDesk
 
+[![CI](https://github.com/gurukiranrajanna/AgentDesk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gurukiranrajanna/AgentDesk/actions/workflows/ci.yml)
+
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-141-ci-frontend-job` (AD-141, a CI/CD ticket stacked on top of the V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-145-ci-status-badge` (AD-145, a CI/CD ticket stacked on top of the V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-141: CI frontend job with typecheck, ESLint, unit tests and build**
+**AD-145: CI status badge at the top of the README**
 
-The frontend job installs with npm ci (cached), then runs the TypeScript typecheck, ESLint, the Vitest unit tests and the production build. ESLint is new: typescript-eslint doesn't support TypeScript 7 yet, so its packages live in frontend/lint with their own TypeScript 5.9 for parsing, while the app still builds with TypeScript 7. npm run lint runs it; the existing code passes with one small change in a test helper.
+The README opens with a GitHub Actions badge that shows whether CI on main is passing and links to the runs. It shows no status until the CI workflow reaches main.
 
 ## Built so far
 
@@ -100,6 +102,9 @@ The frontend job installs with npm ci (cached), then runs the TypeScript typeche
 84. AD-139: CI workflow skeleton with backend, frontend and security jobs
 85. AD-140: CI backend job with Ruff, pytest and a migration check
 86. AD-141: CI frontend job with typecheck, ESLint, unit tests and build
+87. AD-142: CI security job with gitleaks, pip-audit and npm audit
+88. AD-143: Run the Playwright end-to-end test in CI on main only
+89. AD-145: CI status badge at the top of the README
 
 ## Run it
 
@@ -144,4 +149,4 @@ Before the first `npm run e2e`, run `npx playwright install chromium`. The test 
 - `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
 - `TESTING.md` maps each testing ticket to its tests.
 - `python scripts/check_security_tests.py` (in `backend/`) checks that each security control has a test that fails without it.
-- CI runs three jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), frontend (typecheck, ESLint, unit tests, build), and a security job filled in by AD-142.
+- CI runs three jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), frontend (typecheck, ESLint, unit tests, build), and security (gitleaks, pip-audit, npm audit). Pushes to main also run the end-to-end browser test.
