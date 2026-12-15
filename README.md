@@ -4,15 +4,19 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-145-ci-status-badge` (AD-145, a CI/CD ticket stacked on top of the V1 pull requests), so it covers only what is built up to this point. It will be rewritten once V1 is approved and merged.
+> **Work in progress.** This README describes branch `fix-e2e-project-heading`, a fix on top of the merged V1 code on main. It will be rewritten once this is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-145: CI status badge at the top of the README**
+**Fix: the chat page crashed in current Chrome, which failed the end-to-end test on main**
 
-The README opens with a GitHub Actions badge that shows whether CI on main is passing and links to the runs. It shows no status until the CI workflow reaches main.
+Opening a project showed the router's "Unexpected Application Error!" page ("destroy is not a function") instead of the project. Current Chrome returns a Promise from `scrollIntoView`, and the chat page's scroll-to-bottom effect returned that value, so React took it as the effect's clean-up and threw on the next render. Unit tests run in jsdom, where `scrollIntoView` returns nothing, so only the real-browser test caught it.
+
+- The scroll effect in `ChatPage.tsx` now returns nothing.
+- A unit test stubs `scrollIntoView` the way Chrome does and checks that sending a message keeps the page working.
+- When the end-to-end test fails in CI, the job now prints the page Playwright saw (`error-context.md`) in the log, so a failure can be read without downloading the report.
 
 ## Built so far
 
@@ -105,6 +109,7 @@ The README opens with a GitHub Actions badge that shows whether CI on main is pa
 87. AD-142: CI security job with gitleaks, pip-audit and npm audit
 88. AD-143: Run the Playwright end-to-end test in CI on main only
 89. AD-145: CI status badge at the top of the README
+90. Fix: chat page crash in current Chrome (scroll effect returned a Promise)
 
 ## Run it
 

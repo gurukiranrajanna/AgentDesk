@@ -5,7 +5,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, fix-e2e-project-heading]  # TEMP: debug run, revert before review
+    branches: [main]
 
 permissions:
   contents: read
@@ -110,7 +110,7 @@ jobs:
 
   # The V1 end-to-end browser test (AD-131) runs on pushes to main only, so pull request checks stay fast (AD-143).
   e2e:
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix-e2e-project-heading')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
       run:
