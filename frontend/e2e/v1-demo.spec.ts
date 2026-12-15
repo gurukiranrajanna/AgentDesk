@@ -14,6 +14,11 @@ async function apiPost(page: Page, path: string, body: unknown) {
 }
 
 test("owner runs the software-team demo", async ({ page }) => {
+  // TEMP debug
+  page.on("console", (m) => console.log(`[browser ${m.type()}] ${m.text()}`));
+  page.on("pageerror", (e) => console.log(`[pageerror] ${e.message}\n${e.stack}`));
+  page.on("response", (r) => { if (r.url().includes("/api/")) console.log(`[api] ${r.request().method()} ${r.url()} ${r.status()}`); });
+  page.on("framenavigated", (f) => { if (f === page.mainFrame()) console.log(`[nav] ${f.url()}`); });
   // 1. First visit: create the owner account.
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
