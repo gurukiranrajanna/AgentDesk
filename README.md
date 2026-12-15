@@ -117,7 +117,7 @@ Opening a project showed the router's "Unexpected Application Error!" page ("des
 
 ```bash
 cd backend
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 cp .env.example .env        # then fill in the values, see Settings below
 alembic upgrade head        # builds the SQLite database from migrations
