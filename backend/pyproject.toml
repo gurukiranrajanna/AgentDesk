@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "httpx>=0.27"]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.17,<0.18"]
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -27,3 +27,14 @@ include = ["app*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 140
+
+[tool.ruff.lint]
+# Errors, unused names, import order, modern syntax and likely bugs (AD-140).
+select = ["E", "F", "I", "UP", "B", "RUF"]
+# FastAPI declares dependencies as call defaults (Depends(...)), which B008 would flag everywhere.
+ignore = ["B008"]
+

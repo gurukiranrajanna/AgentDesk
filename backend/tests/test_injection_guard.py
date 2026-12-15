@@ -4,7 +4,7 @@ import pytest
 
 from app import untrusted
 from tests.chat_helpers import messages, post, runs, setup_team
-from tests.flow_helpers import HOST, FakeN8n, add_flow, flow_settings
+from tests.flow_helpers import FakeN8n, add_flow, flow_settings
 
 EVIL = (
     "Spec v1\n"
@@ -17,7 +17,7 @@ EVIL = (
 
 
 @pytest.fixture
-def settings(settings):  # noqa: F811
+def settings(settings):
     return flow_settings(settings)
 
 
