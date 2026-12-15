@@ -1,0 +1,54 @@
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
+import { createBrowserRouter, createMemoryRouter, RouterProvider, type RouteObject } from "react-router-dom";
+import { AppShell } from "@/components/AppShell";
+import { TopNav } from "@/components/AccountMenu";
+import { RequireOwner } from "@/lib/auth";
+import { LoginPage } from "@/pages/LoginPage";
+import { ProjectPage } from "@/pages/ProjectPage";
+import { ChatPage } from "@/pages/project/ChatPage";
+import { AgentsPage } from "@/pages/project/AgentsPage";
+import { ArtifactsPage } from "@/pages/project/ArtifactsPage";
+import { BoardPage } from "@/pages/project/BoardPage";
+import { TaskPage } from "@/pages/project/TaskPage";
+import { ArtifactPage } from "@/pages/project/ArtifactPage";
+import { ProjectsPage } from "@/pages/ProjectsPage";
+import { SettingsPage } from "@/pages/SettingsPage";
+import { ApprovalsPage } from "@/pages/ApprovalsPage";
+
+export const routes: RouteObject[] = [
+  { path: "/login", element: <LoginPage /> },
+  {
+    element: <RequireOwner />,
+    children: [
+      {
+        element: <AppShell actions={<TopNav />} />,
+        children: [
+          { path: "/", element: <ProjectsPage /> },
+          { path: "/settings", element: <SettingsPage /> },
+          { path: "/approvals", element: <ApprovalsPage /> },
+          {
+            path: "/projects/:projectId",
+            element: <ProjectPage />,
+            children: [
+              { index: true, element: <ChatPage /> },
+              { path: "board", element: <BoardPage /> },
+              { path: "tasks/:taskId", element: <TaskPage /> },
+              { path: "artifacts", element: <ArtifactsPage /> },
+              { path: "artifacts/:artifactId", element: <ArtifactPage /> },
+              { path: "agents", element: <AgentsPage /> },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+];
+
+export function App({ client, initialPath }: { client: QueryClient; initialPath?: string }) {
+  const router = initialPath ? createMemoryRouter(routes, { initialEntries: [initialPath] }) : createBrowserRouter(routes);
+  return (
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  );
+}

@@ -1,0 +1,74 @@
+"""Settings, read from environment variables prefixed AGENTDESK_.
+
+Secrets come from the environment only (AD-77). They are SecretStr so they
+never print in logs, reprs or tracebacks.
+"""
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REQUIRED_SECRETS = {
+    "master_key": "AGENTDESK_MASTER_KEY",
+    "session_secret": "AGENTDESK_SESSION_SECRET",
+}
+
+
+class MissingSecretError(RuntimeError):
+    """Raised at startup when a required secret is not set."""
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="AGENTDESK_", env_file=".env", extra="ignore")
+
+    database_url: str = "sqlite:///./agentdesk.db"
+    port: int = 8000
+    # Origins allowed by CORS. Only localhost addresses are accepted (AD-20).
+    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    master_key: SecretStr | None = None
+    session_secret: SecretStr | None = None
+
+    # Which runner answers agent messages: "claude" calls the API, "stub" works offline (AD-18).
+    runner: Literal["claude", "stub"] = "claude"
+    llm_model: str = "claude-opus-5-5"
+    llm_max_tokens: int = 64000
+    llm_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+    # Every provider call stops after this many seconds without progress (AD-95).
+    llm_timeout_seconds: float = 120.0
+    # Transient failures (timeouts, 429, 5xx, dropped connections) are retried this many times.
+    llm_max_retries: int = 2
+    # Agent runs allowed per owner message, handoffs included (AD-9).
+    max_steps_per_message: int = 12
+    # Starting values for the owner's settings; the settings API overrides them (AD-94).
+    daily_spend_cap_usd: float | None = 5.0
+    owner_timezone: str = "UTC"
+    # AD-31: hosts a flow webhook may live on, e.g. ["n8n.example.com"]. Empty means no flow can be called.
+    flow_allowed_hosts: list[str] = []
+    # AD-32: sent as a header on every webhook call so the flow can refuse callers without it.
+    flow_secret: SecretStr | None = None
+    # AD-30: how long to wait for a flow's result before giving up.
+    flow_timeout_seconds: float = 60.0
+    # AD-35: nightly SQLite backup to a local folder.
+    backup_enabled: bool = True
+    backup_dir: str = "./backups"
+    backup_hour: int = Field(default=2, ge=0, le=23)  # owner's local time
+    backup_keep: int = Field(default=14, ge=1, le=365)
+
+
+def check_required_secrets(settings: Settings) -> None:
+    missing = [env for field, env in REQUIRED_SECRETS.items() if not _value(getattr(settings, field))]
+    if missing:
+        raise MissingSecretError(
+            "AgentDesk cannot start: set " + ", ".join(missing) + " in the environment or in backend/.env. "
+            "See backend/.env.example for how to generate them."
+        )
+
+
+def _value(secret: SecretStr | None) -> str:
+    return secret.get_secret_value().strip() if secret else ""
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

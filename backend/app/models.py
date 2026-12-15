@@ -1,0 +1,316 @@
+"""ORM models. The schema follows the agreed V1 design in Jira AD-75."""
+from datetime import UTC, datetime
+
+from sqlalchemy import CheckConstraint, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)  # stored as naive UTC
+
+
+SENDER_TYPES = ("user", "agent", "system")
+RUN_KINDS = ("agent", "flow")
+RUN_STATUSES = ("queued", "running", "done", "failed")
+TASK_STATUSES = ("todo", "in_progress", "in_review", "done")
+ARTIFACT_KINDS = ("doc", "code")
+ARTIFACT_STATES = ("draft", "reviewed", "approved")
+APPROVAL_STATUSES = ("pending", "approved", "rejected")
+
+
+def _in(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class LlmKey(Base):
+    """A bring-your-own LLM key. Only the encrypted value and the last four characters are stored."""
+
+    __tablename__ = "llm_keys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(40), default="anthropic")
+    encrypted_key: Mapped[str] = mapped_column(Text)
+    last4: Mapped[str] = mapped_column(String(4))
+    is_default: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class Project(Base):
+    __tablename__ = "projects"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text, default="")
+    # NULL means the project uses the owner's default key (AD-68).
+    llm_key_id: Mapped[int | None] = mapped_column(ForeignKey("llm_keys.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    llm_key: Mapped["LlmKey | None"] = relationship()
+    agents: Mapped[list["Agent"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class Agent(Base):
+    __tablename__ = "agents"
+    __table_args__ = (UniqueConstraint("project_id", "handle", name="uq_agents_project_handle"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    handle: Mapped[str] = mapped_column(String(40))
+    colour: Mapped[str] = mapped_column(String(7), default="#DDE8FB")
+    system_prompt: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    project: Mapped[Project] = relationship(back_populates="agents")
+
+
+class Message(Base):
+    __tablename__ = "messages"
+    __table_args__ = (CheckConstraint(_in("sender_type", SENDER_TYPES), name="sender_type"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    sender_type: Mapped[str] = mapped_column(String(10))
+    agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"))
+    content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+    # The task this message is about, if the owner chose one (AD-119).
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"), index=True, default=None)
+    # Set on the chat message that shows an approval card (AD-27).
+    approval_id: Mapped[int | None] = mapped_column(
+        ForeignKey("approvals.id", ondelete="SET NULL", use_alter=True), default=None
+    )
+
+    agent: Mapped[Agent | None] = relationship()
+    runs: Mapped[list["Run"]] = relationship(
+        back_populates="message",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        foreign_keys="Run.message_id",
+    )
+
+
+class Run(Base):
+    __tablename__ = "runs"
+    __table_args__ = (
+        CheckConstraint(_in("kind", RUN_KINDS), name="kind"),
+        CheckConstraint(_in("status", RUN_STATUSES), name="status"),
+        CheckConstraint("depth >= 0 AND depth <= 3", name="depth"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # The message that started the run.
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
+    # The reply it produced, once it has one (AD-11).
+    reply_message_id: Mapped[int | None] = mapped_column(
+        ForeignKey("messages.id", ondelete="SET NULL"), index=True, default=None
+    )
+    agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(10), default="agent")
+    depth: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(10), default="queued")
+    input: Mapped[str] = mapped_column(Text, default="")
+    output: Mapped[str] = mapped_column(Text, default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    started_at: Mapped[datetime | None] = mapped_column(default=None)
+    finished_at: Mapped[datetime | None] = mapped_column(default=None)
+    # What the model call used and cost (AD-85). Cost is in micro-dollars.
+    model: Mapped[str] = mapped_column(String(80), default="")
+    tokens_in: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_out: Mapped[int] = mapped_column(Integer, default=0)
+    cost_micros: Mapped[int] = mapped_column(Integer, default=0)
+    # The task the run worked on, taken from the owner's message (AD-119).
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"), index=True, default=None)
+    # The flow a flow run called (AD-30).
+    flow_id: Mapped[int | None] = mapped_column(
+        ForeignKey("flows.id", ondelete="SET NULL", use_alter=True), index=True, default=None
+    )
+
+    message: Mapped[Message] = relationship(back_populates="runs", foreign_keys=[message_id])
+    agent: Mapped[Agent | None] = relationship()
+
+    @property
+    def cost_usd(self) -> float:
+        return round((self.cost_micros or 0) / 1_000_000, 6)
+
+
+class UsageRecord(Base):
+    """One model call: its tokens, its estimated cost and when it happened (AD-73).
+
+    Cost is kept in micro-dollars (millionths of a US dollar) so sums stay exact.
+    The row is not owned by a project: deleting a project keeps its spend, so the
+    daily cap can't be reset by deleting and recreating a project.
+    """
+
+    __tablename__ = "usage"
+    __table_args__ = (
+        CheckConstraint("tokens_in >= 0 AND tokens_out >= 0", name="tokens"),
+        CheckConstraint("cost_micros >= 0", name="cost"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"), index=True, default=None)
+    llm_key_id: Mapped[int | None] = mapped_column(ForeignKey("llm_keys.id", ondelete="SET NULL"), default=None)
+    model: Mapped[str] = mapped_column(String(80))
+    tokens_in: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_out: Mapped[int] = mapped_column(Integer, default=0)
+    cost_micros: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+
+
+class Setting(Base):
+    """One owner setting, stored as text (AD-94). V1 has one owner, so no user column."""
+
+    __tablename__ = "settings"
+
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+
+class MemoryFact(Base):
+    """A fact a project's agents should remember (AD-70)."""
+
+    __tablename__ = "memory_facts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    content: Mapped[str] = mapped_column(Text)
+    # The message the fact came from, if any.
+    source_message_id: Mapped[int | None] = mapped_column(
+        ForeignKey("messages.id", ondelete="SET NULL"), default=None
+    )
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class Task(Base):
+    """A piece of work in a project, with an owner agent and a status (AD-26)."""
+
+    __tablename__ = "tasks"
+    __table_args__ = (CheckConstraint(_in("status", TASK_STATUSES), name="status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(12), default="todo")
+    owner_agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+    owner: Mapped[Agent | None] = relationship()
+
+
+class Artifact(Base):
+    """A document or piece of code the team produces (AD-22). Versions are kept separately (AD-69)."""
+
+    __tablename__ = "artifacts"
+    __table_args__ = (
+        CheckConstraint(_in("kind", ARTIFACT_KINDS), name="kind"),
+        CheckConstraint(_in("state", ARTIFACT_STATES), name="state"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    # One task can have many artifacts; an artifact belongs to at most one task.
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"), index=True, default=None)
+    title: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(10), default="doc")
+    state: Mapped[str] = mapped_column(String(10), default="draft")
+    # The newest saved version (AD-69).
+    current_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("artifact_versions.id", ondelete="SET NULL", use_alter=True), default=None
+    )
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+    current_version: Mapped["ArtifactVersion | None"] = relationship(foreign_keys=[current_version_id], post_update=True)
+
+    @property
+    def current_version_number(self) -> int | None:
+        return self.current_version.version_number if self.current_version else None
+
+    @property
+    def content(self) -> str:
+        return self.current_version.content if self.current_version else ""
+
+
+class ArtifactVersion(Base):
+    """One saved version of an artifact; earlier versions are never changed (AD-69)."""
+
+    __tablename__ = "artifact_versions"
+    __table_args__ = (UniqueConstraint("artifact_id", "version_number"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    artifact_id: Mapped[int] = mapped_column(ForeignKey("artifacts.id", ondelete="CASCADE"), index=True)
+    version_number: Mapped[int] = mapped_column(Integer)
+    content: Mapped[str] = mapped_column(Text)
+    created_by_agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class Approval(Base):
+    """Something an agent or flow wants the owner to sign off (AD-71)."""
+
+    __tablename__ = "approvals"
+    __table_args__ = (CheckConstraint(_in("status", APPROVAL_STATUSES), name="status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"), default=None)
+    description: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)
+    requested_by_agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), default=None)
+    # Set when approving moves an artifact to approved (AD-23).
+    artifact_id: Mapped[int | None] = mapped_column(ForeignKey("artifacts.id", ondelete="CASCADE"), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(default=None)
+
+
+class Flow(Base):
+    """A saved n8n webhook a project can run as @flow:name (AD-72)."""
+
+    __tablename__ = "flows"
+    __table_args__ = (UniqueConstraint("project_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(40))
+    webhook_url: Mapped[str] = mapped_column(String(2000))
+    enabled: Mapped[bool] = mapped_column(default=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    # Input names, as JSON text, shown in the launcher (AD-120).
+    inputs: Mapped[str] = mapped_column(Text, default="[]")
+    # A flow with a real-world effect waits for the owner's approval before each run (AD-76).
+    needs_approval: Mapped[bool] = mapped_column(default=True)
+    # AD-34: include the task board in the payload (the standup reads it).
+    send_board: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    @property
+    def handle(self) -> str:
+        return f"@flow:{self.name}"
+
+    @property
+    def input_list(self) -> list[dict]:
+        import json
+
+        try:
+            value = json.loads(self.inputs or "[]")
+        except ValueError:
+            return []
+        return value if isinstance(value, list) else []

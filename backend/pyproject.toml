@@ -1,0 +1,40 @@
+[project]
+name = "agentdesk"
+version = "0.1.0"
+description = "AgentDesk: projects with named AI agents you call with @ (V1, laptop only)"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "sqlalchemy>=2.0",
+    "alembic>=1.13",
+    "pydantic[email]>=2.7",
+    "pydantic-settings>=2.3",
+    "cryptography>=42",
+    "anthropic>=2.20",
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.17,<0.18"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 140
+
+[tool.ruff.lint]
+# Errors, unused names, import order, modern syntax and likely bugs (AD-140).
+select = ["E", "F", "I", "UP", "B", "RUF"]
+# FastAPI declares dependencies as call defaults (Depends(...)), which B008 would flag everywhere.
+ignore = ["B008"]
+

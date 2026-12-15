@@ -1,0 +1,418 @@
+"""Pydantic v2 request and response models."""
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+
+class In(BaseModel):
+    """Base for request bodies: unknown fields are refused and strings are trimmed."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class Out(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Credentials(In):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=200)
+
+
+class OwnerSetup(In):
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=200)
+
+
+class Me(Out):
+    id: int
+    email: str
+
+
+class AuthStatus(BaseModel):
+    setup_needed: bool
+    signed_in: bool
+
+
+class ProjectCreate(In):
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=2000)
+
+
+class ProjectUpdate(In):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=2000)
+    # Point the project at one of the owner's keys; null goes back to the default key.
+    llm_key_id: int | None = None
+
+
+class ProjectOut(Out):
+    id: int
+    name: str
+    description: str
+    llm_key_id: int | None
+    created_at: datetime
+
+
+HANDLE_PATTERN = r"^[a-z][a-z0-9_-]{0,31}$"
+COLOUR_PATTERN = r"^#[0-9A-Fa-f]{6}$"
+RESERVED_HANDLES = {"flow", "all", "everyone", "system", "owner", "me"}
+
+
+def _clean_handle(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = value.strip().lstrip("@").lower()
+    if value in RESERVED_HANDLES:
+        raise ValueError(f"@{value} is reserved")
+    return value
+
+
+class AgentCreate(In):
+    name: str = Field(min_length=1, max_length=80)
+    handle: str = Field(pattern=HANDLE_PATTERN)
+    colour: str = Field(default="#DDE8FB", pattern=COLOUR_PATTERN)
+    system_prompt: str = Field(default="", max_length=20000)
+
+    @field_validator("handle", mode="before")
+    @classmethod
+    def _handle(cls, v):
+        return _clean_handle(v) if isinstance(v, str) else v
+
+
+class AgentUpdate(In):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    handle: str | None = Field(default=None, pattern=HANDLE_PATTERN)
+    colour: str | None = Field(default=None, pattern=COLOUR_PATTERN)
+    system_prompt: str | None = Field(default=None, max_length=20000)
+
+    @field_validator("handle", mode="before")
+    @classmethod
+    def _handle(cls, v):
+        return _clean_handle(v) if isinstance(v, str) else v
+
+
+class AgentOut(Out):
+    id: int
+    project_id: int
+    name: str
+    handle: str
+    colour: str
+    system_prompt: str
+    created_at: datetime
+
+
+PROVIDERS = ("anthropic",)
+
+
+class KeyCreate(In):
+    provider: str = Field(default="anthropic", pattern="^(" + "|".join(PROVIDERS) + ")$")
+    api_key: str = Field(min_length=8, max_length=500, repr=False)
+    is_default: bool = True
+
+
+class KeyOut(Out):
+    """What the browser sees: never the key, only its last four characters."""
+
+    id: int
+    provider: str
+    last4: str
+    is_default: bool
+    created_at: datetime
+
+
+class KeyTestError(Out):
+    code: str
+    message: str
+
+
+class KeyTestResult(Out):
+    """Outcome of the Test key action (AD-16). A failed test is a result, not an HTTP error."""
+
+    ok: bool
+    model: str | None = None
+    error: KeyTestError | None = None
+
+
+class MessageCreate(In):
+    content: str = Field(min_length=1, max_length=20000)
+    # Link the message, and the agent runs it starts, to a task (AD-119).
+    task_id: int | None = Field(default=None, ge=1)
+
+
+class MessageOut(Out):
+    id: int
+    project_id: int
+    sender_type: str
+    agent_id: int | None
+    content: str
+    created_at: datetime
+    task_id: int | None
+    approval_id: int | None
+
+
+class MessagePage(BaseModel):
+    """One page of a project's messages, newest first (AD-88)."""
+
+    items: list[MessageOut]
+    next_cursor: int | None = Field(
+        description="Pass as `before` to get the next, older page. Null when there are no older messages."
+    )
+
+
+class RunOut(Out):
+    id: int
+    message_id: int
+    reply_message_id: int | None
+    agent_id: int | None
+    kind: str
+    depth: int
+    status: str
+    input: str
+    output: str
+    error: str
+    started_at: datetime | None
+    finished_at: datetime | None
+    model: str
+    tokens_in: int
+    tokens_out: int
+    cost_usd: float
+    task_id: int | None
+    flow_id: int | None = None
+
+
+def _known_zone(value: str) -> str:
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise ValueError("Use a time zone name such as Asia/Kolkata or UTC.") from None
+    return value
+
+
+class SettingsUpdate(In):
+    """Send only what changes. A cap of null removes the cap (AD-94)."""
+
+    daily_spend_cap_usd: float | None = Field(default=None, ge=0, le=10_000)
+    timezone: str | None = Field(default=None, min_length=1, max_length=60)
+
+    @field_validator("timezone")
+    @classmethod
+    def _zone(cls, v: str | None) -> str | None:
+        return None if v is None else _known_zone(v)
+
+
+class SettingsOut(BaseModel):
+    daily_spend_cap_usd: float | None
+    timezone: str
+    spend_today_usd: float
+
+
+class MemoryFactCreate(In):
+    content: str = Field(min_length=1, max_length=1000)
+
+
+class MemoryFactOut(Out):
+    id: int
+    project_id: int
+    content: str
+    source_message_id: int | None
+    created_at: datetime
+
+
+TaskStatus = Literal["todo", "in_progress", "in_review", "done"]
+
+
+class TaskCreate(In):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=20000)
+    status: TaskStatus = "todo"
+    owner_agent_id: int | None = Field(default=None, ge=1)
+
+
+class TaskUpdate(In):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=20000)
+    status: TaskStatus | None = None
+    owner_agent_id: int | None = Field(default=None, ge=1)
+
+
+class TaskOut(Out):
+    id: int
+    project_id: int
+    title: str
+    description: str
+    status: str
+    owner_agent_id: int | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class TaskDetail(TaskOut):
+    """One task with the agent runs that worked on it (AD-119) and its artifacts (AD-93)."""
+
+    runs: list[RunOut]
+    artifacts: list["ArtifactOut"] = []
+
+
+ArtifactKind = Literal["doc", "code"]
+ArtifactState = Literal["draft", "reviewed", "approved"]
+
+
+class ArtifactCreate(In):
+    title: str = Field(min_length=1, max_length=200)
+    kind: ArtifactKind = "doc"
+    task_id: int | None = Field(default=None, ge=1)
+    content: str = Field(default="", max_length=500_000)
+
+
+class ArtifactUpdate(In):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    task_id: int | None = Field(default=None, ge=1)
+
+
+class ArtifactStateChange(In):
+    state: ArtifactState
+
+
+class ArtifactStateResult(BaseModel):
+    """The artifact after the change, and the approval opened when it asked to be approved (AD-23)."""
+
+    artifact: "ArtifactDetail"
+    approval_id: int | None = None
+
+
+class VersionCreate(In):
+    content: str = Field(max_length=500_000)
+
+
+class VersionOut(Out):
+    id: int
+    artifact_id: int
+    version_number: int
+    content: str
+    created_by_agent_id: int | None
+    created_at: datetime
+
+
+class ArtifactOut(Out):
+    id: int
+    project_id: int
+    task_id: int | None
+    title: str
+    kind: str
+    state: str
+    current_version_number: int | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ArtifactDetail(ArtifactOut):
+    content: str
+
+
+TaskDetail.model_rebuild()
+ArtifactStateResult.model_rebuild()
+
+
+class ApprovalOut(Out):
+    id: int
+    project_id: int
+    run_id: int | None
+    description: str
+    status: str
+    requested_by_agent_id: int | None
+    artifact_id: int | None
+    created_at: datetime
+    decided_at: datetime | None
+
+
+class ApprovalDecision(ApprovalOut):
+    """The decided request, and the chat message that tells the agent (AD-27)."""
+
+    follow_up_message_id: int | None = None
+
+
+# AD-120: flows a project can run as @flow:name.
+FLOW_NAME = r"^[a-z0-9][a-z0-9_-]{0,39}$"
+
+
+class FlowInput(In):
+    name: str = Field(pattern=r"^[a-z][a-z0-9_]{0,39}$")
+    description: str = Field(default="", max_length=200)
+    required: bool = True
+
+
+class FlowCreate(In):
+    name: str = Field(pattern=FLOW_NAME, description="Used as @flow:name in chat.")
+    webhook_url: str = Field(min_length=8, max_length=2000)
+    description: str = Field(default="", max_length=2000)
+    inputs: list[FlowInput] = Field(default_factory=list, max_length=10)
+    enabled: bool = True
+    needs_approval: bool = Field(default=True, description="Pause each run until the owner approves (AD-76).")
+    send_board: bool = Field(default=False, description="Send the task board with each call (AD-34).")
+
+    @field_validator("inputs")
+    @classmethod
+    def _unique_inputs(cls, value: list[FlowInput]) -> list[FlowInput]:
+        names = [i.name for i in value]
+        if len(names) != len(set(names)):
+            raise ValueError("input names must be unique")
+        return value
+
+
+class FlowUpdate(In):
+    webhook_url: str | None = Field(default=None, min_length=8, max_length=2000)
+    description: str | None = Field(default=None, max_length=2000)
+    inputs: list[FlowInput] | None = Field(default=None, max_length=10)
+    enabled: bool | None = None
+    needs_approval: bool | None = None
+    send_board: bool | None = None
+
+    @field_validator("inputs")
+    @classmethod
+    def _unique_inputs(cls, value: list[FlowInput] | None) -> list[FlowInput] | None:
+        return FlowCreate._unique_inputs(value) if value else value
+
+
+class FlowStarter(In):
+    webhook_url: str = Field(min_length=8, max_length=2000)
+
+
+class FlowOut(Out):
+    id: int
+    project_id: int
+    name: str
+    handle: str
+    webhook_url: str
+    description: str
+    inputs: list[FlowInput] = Field(validation_alias="input_list")
+    enabled: bool
+    needs_approval: bool
+    send_board: bool = False
+    runnable: bool = True
+    problem: str = ""
+    created_at: datetime
+
+
+class BackupOut(BaseModel):
+    name: str
+    day: str
+    size_bytes: int
+
+
+class KeyStatus(BaseModel):
+    status: Literal["set", "missing"]
+    last4: str | None = None
+    source: Literal["project", "default"] | None = None
+
+
+class ProjectSummary(BaseModel):
+    project_id: int
+    agents: int
+    open_tasks: int
+    approvals_waiting: int
+    model: str
+    key: KeyStatus
