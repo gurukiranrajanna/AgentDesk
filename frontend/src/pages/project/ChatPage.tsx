@@ -1,24 +1,30 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Link } from "react-router-dom";
+import { Lock } from "lucide-react";
 import { api } from "@/lib/api";
-import { useAgents, useProjectId } from "@/lib/hooks";
-import { addMessage, messagesKey, useMessageStream, type LiveRun } from "@/lib/stream";
-import type { Agent, Message, MessagePage } from "@/lib/types";
-import { formatTime } from "@/lib/utils";
+import { keys, useAgents, useProjectId } from "@/lib/hooks";
+import { useProjectApprovals, useProjectStream } from "@/lib/live";
+import { addMessage, messagesKey, type LiveRun } from "@/lib/stream";
+import type { Agent, Approval, Flow, Message, MessagePage } from "@/lib/types";
+import { cn, formatTime } from "@/lib/utils";
+import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentBadge } from "@/components/AgentBadge";
+import { ArtifactStateBadge } from "@/components/ArtifactStateBadge";
 import { RunLog } from "@/components/RunLog";
-import { FlowLauncher } from "@/components/FlowLauncher";
+import { FlowLauncher, useFlows } from "@/components/FlowLauncher";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorNote } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/input";
 
 export { messagesKey };
 
-/** The project's chat: every message, oldest at the top, and a box to write the next one (AD-7). */
+/** The project's chat: every message, oldest at the top, a box to write the next one, and what's going on beside it (AD-7). */
 export function ChatPage() {
   const pid = useProjectId();
   const agents = useAgents(pid);
-  const stream = useMessageStream(pid);
+  const approvals = useProjectApprovals(pid);
+  const stream = useProjectStream();
   const pages = useInfiniteQuery({
     queryKey: messagesKey(pid),
     queryFn: ({ pageParam }) => api.messages.list(pid, pageParam),
@@ -29,6 +35,14 @@ export function ChatPage() {
   // Pages come newest first; the thread reads oldest first.
   const messages = useMemo(() => (pages.data?.pages.flatMap((p) => p.items) ?? []).slice().reverse(), [pages.data]);
   const byId = useMemo(() => new Map((agents.data ?? []).map((a) => [a.id, a])), [agents.data]);
+  const approvalById = useMemo(() => new Map((approvals.data ?? []).map((a) => [a.id, a])), [approvals.data]);
+
+  // A new "asks for your approval" message names an approval we haven't loaded yet: load it so its buttons show.
+  const unknownApproval = approvals.isSuccess && messages.some((m) => m.approval_id && !approvalById.has(m.approval_id));
+  const refetchApprovals = approvals.refetch;
+  useEffect(() => {
+    if (unknownApproval) void refetchApprovals();
+  }, [unknownApproval, refetchApprovals]);
 
   const bottom = useRef<HTMLDivElement>(null);
   const lastId = messages.at(-1)?.id;
@@ -39,65 +53,168 @@ export function ChatPage() {
   }, [lastId, liveLength]);
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="min-h-0 flex-1 overflow-auto p-4" aria-live="polite">
-        {pages.hasNextPage && (
-          <div className="mb-3 text-center">
-            <Button variant="outline" size="sm" onClick={() => pages.fetchNextPage()} disabled={pages.isFetchingNextPage}>
-              Show older messages
-            </Button>
+    <div className="flex h-full">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-auto px-6 py-5" aria-live="polite">
+          <div className="mx-auto max-w-3xl">
+            {pages.hasNextPage && (
+              <div className="mb-4 text-center">
+                <Button variant="outline" size="sm" onClick={() => pages.fetchNextPage()} disabled={pages.isFetchingNextPage}>
+                  Show older messages
+                </Button>
+              </div>
+            )}
+            <ErrorNote error={pages.error} />
+            {pages.isSuccess && messages.length === 0 && (
+              <EmptyState title="No messages yet">Write to an agent with @handle, for example “@pm plan the login page”.</EmptyState>
+            )}
+            <ol aria-label="Messages" className="flex flex-col gap-4">
+              {messages.map((m) => (
+                <MessageItem
+                  key={m.id}
+                  message={m}
+                  agent={m.agent_id ? byId.get(m.agent_id) : undefined}
+                  approval={m.approval_id ? approvalById.get(m.approval_id) : undefined}
+                >
+                  {m.sender_type === "user" && <MessageRuns pid={pid} messageId={m.id} agents={byId} />}
+                </MessageItem>
+              ))}
+            </ol>
+            {stream.live.length > 0 && (
+              <ol aria-label="Replies in progress" className="mt-4 flex flex-col gap-4">
+                {stream.live.map((r) => (
+                  <LiveReply key={r.runId} run={r} agent={r.agentId ? byId.get(r.agentId) : undefined} onDismiss={() => stream.dismiss(r.runId)} />
+                ))}
+              </ol>
+            )}
+            <div ref={bottom} />
           </div>
-        )}
-        <ErrorNote error={pages.error} />
-        {pages.isSuccess && messages.length === 0 && (
-          <EmptyState title="No messages yet">Write to an agent with @handle, for example “@pm plan the login page”.</EmptyState>
-        )}
-        <ol aria-label="Messages" className="space-y-3">
-          {messages.map((m) => (
-            <MessageItem key={m.id} message={m} agent={m.agent_id ? byId.get(m.agent_id) : undefined}>
-              {m.sender_type === "user" && <MessageRuns pid={pid} messageId={m.id} agents={byId} />}
-            </MessageItem>
-          ))}
-        </ol>
-        {stream.live.length > 0 && (
-          <ol aria-label="Replies in progress" className="mt-3 space-y-3">
-            {stream.live.map((r) => (
-              <LiveReply key={r.runId} run={r} agent={r.agentId ? byId.get(r.agentId) : undefined} onDismiss={() => stream.dismiss(r.runId)} />
-            ))}
-          </ol>
-        )}
-        <div ref={bottom} />
+        </div>
+        <Composer pid={pid} agents={agents.data ?? []} onSent={stream.follow} />
       </div>
-      <Composer pid={pid} onSent={stream.follow} />
+      <ActivityPanel pid={pid} live={stream.live} agents={byId} approvals={approvals.data ?? []} />
     </div>
   );
 }
 
-export function MessageItem({ message, agent, children }: { message: Message; agent?: Agent; children?: React.ReactNode }) {
-  const who =
-    message.sender_type === "user" ? (
-      <span className="text-xs font-medium">You</span>
-    ) : message.sender_type === "agent" ? (
-      agent ? <AgentBadge agent={agent} /> : <span className="text-xs font-medium">A removed agent</span>
-    ) : (
-      <span className="text-xs font-medium text-muted-foreground">AgentDesk</span>
+const bodyText = "whitespace-pre-wrap break-words text-sm leading-relaxed";
+
+export function MessageItem({
+  message,
+  agent,
+  approval,
+  children,
+}: {
+  message: Message;
+  agent?: Agent;
+  approval?: Approval;
+  children?: React.ReactNode;
+}) {
+  const time = (
+    <time className="shrink-0 text-xs text-muted-foreground" dateTime={message.created_at}>
+      {formatTime(message.created_at)}
+    </time>
+  );
+
+  if (message.sender_type === "user") {
+    return (
+      <li aria-label={`Message ${message.id}`} className="ml-auto w-fit max-w-[80%] rounded-2xl rounded-br-md bg-accent px-4 py-2.5">
+        <p className={bodyText}>{message.content}</p>
+        <div className="mt-1 flex items-center justify-end gap-2">
+          <span className="text-xs font-medium text-foreground/70">You</span>
+          {time}
+        </div>
+        {children}
+      </li>
     );
+  }
+
+  // An agent asked for a go-ahead: show it as a card you can answer right here.
+  if (message.approval_id) {
+    return (
+      <li aria-label={`Message ${message.id}`} className="mr-12 flex gap-3">
+        <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning text-primary-foreground">
+          <Lock className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md border border-warning/40 bg-warning/10 px-4 py-3">
+          <div className="mb-1 flex items-center gap-2">
+            <span className="text-xs font-semibold text-warning">Needs your approval</span>
+            <span className="ml-auto">{time}</span>
+          </div>
+          <p className={bodyText}>{message.content}</p>
+          {approval && <ApprovalDecision approval={approval} />}
+          {children}
+        </div>
+      </li>
+    );
+  }
+
+  const isAgent = message.sender_type === "agent";
   return (
-    <li
-      aria-label={`Message ${message.id}`}
-      className={message.sender_type === "user" ? "ml-12 rounded-md bg-accent p-3" : "mr-12 rounded-md border border-border p-3"}
-      style={message.sender_type === "agent" && agent ? { borderLeft: `4px solid ${agent.colour}` } : undefined}
-    >
-      <div className="mb-1 flex items-center gap-2">
-        {who}
-        {agent && <span className="text-xs text-muted-foreground">{agent.name}</span>}
-        <time className="ml-auto text-xs text-muted-foreground" dateTime={message.created_at}>
-          {formatTime(message.created_at)}
-        </time>
+    <li aria-label={`Message ${message.id}`} className="mr-12 flex gap-3">
+      {isAgent && agent ? (
+        <AgentAvatar agent={agent} />
+      ) : (
+        <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-bold text-muted-foreground">
+          AD
+        </span>
+      )}
+      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md border border-border bg-surface px-4 py-3">
+        <div className="mb-1 flex items-center gap-2">
+          {isAgent ? (
+            agent ? (
+              <AgentBadge agent={agent} />
+            ) : (
+              <span className="text-xs font-medium">A removed agent</span>
+            )
+          ) : (
+            <span className="text-xs font-medium text-muted-foreground">AgentDesk</span>
+          )}
+          {agent && <span className="truncate text-xs text-muted-foreground">{agent.name}</span>}
+          <span className="ml-auto">{time}</span>
+        </div>
+        <p className={bodyText}>{message.content}</p>
+        {children}
       </div>
-      <p className="whitespace-pre-wrap break-words text-sm">{message.content}</p>
-      {children}
     </li>
+  );
+}
+
+/** Approve or reject where the agent asked, or show how it was decided. */
+function ApprovalDecision({ approval }: { approval: Approval }) {
+  const client = useQueryClient();
+  const decide = useMutation({
+    mutationFn: (yes: boolean) => (yes ? api.approvals.approve(approval.id) : api.approvals.reject(approval.id)),
+    onSettled: () => {
+      client.invalidateQueries({ queryKey: ["approvals"] });
+      client.invalidateQueries({ queryKey: ["project", approval.project_id] });
+    },
+  });
+  if (approval.status !== "pending") {
+    return (
+      <p className={cn("mt-2 text-xs font-medium", approval.status === "approved" ? "text-success" : "text-destructive")}>
+        {approval.status === "approved" ? "Approved" : "Rejected"}
+        {approval.decided_at && ` · ${formatTime(approval.decided_at)}`}
+      </p>
+    );
+  }
+  return (
+    <div className="mt-3 space-y-2">
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          className="bg-warning text-primary-foreground hover:bg-warning/90"
+          onClick={() => decide.mutate(true)}
+          disabled={decide.isPending}
+        >
+          Approve
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => decide.mutate(false)} disabled={decide.isPending}>
+          Reject
+        </Button>
+      </div>
+      <ErrorNote error={decide.error} />
+    </div>
   );
 }
 
@@ -110,17 +227,17 @@ function MessageRuns({ pid, messageId, agents }: { pid: number; messageId: numbe
     enabled: open,
   });
   return (
-    <div className="mt-2">
+    <div className="mt-1 text-right">
       <button
         type="button"
-        className="text-xs text-muted-foreground underline-offset-2 hover:underline"
+        className="text-xs text-foreground/70 underline-offset-2 hover:underline"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
         {open ? "Hide run log" : "Run log"}
       </button>
       {open && (
-        <div className="mt-2">
+        <div className="mt-2 text-left">
           <ErrorNote error={runs.error} />
           {runs.isPending ? (
             <p className="text-xs text-muted-foreground">Loading…</p>
@@ -134,36 +251,169 @@ function MessageRuns({ pid, messageId, agents }: { pid: number; messageId: numbe
 }
 
 function LiveReply({ run, agent, onDismiss }: { run: LiveRun; agent?: Agent; onDismiss: () => void }) {
+  const failed = run.status === "failed";
   return (
-    <li aria-label={`Reply from @${run.handle}`} className="mr-12 rounded-md border border-dashed border-border p-3">
-      <div className="mb-1 flex items-center gap-2">
-        {agent ? <AgentBadge agent={agent} /> : <span className="text-xs font-medium">@{run.handle}</span>}
-        <span className="text-xs text-muted-foreground">
-          {run.status === "failed" ? "Couldn't finish" : run.text ? "Writing…" : "Thinking…"}
-        </span>
-        {run.status === "failed" && (
-          <Button variant="ghost" size="sm" className="ml-auto" onClick={onDismiss}>
-            Dismiss
-          </Button>
+    <li aria-label={`Reply from @${run.handle}`} className="mr-12 flex gap-3">
+      {agent ? <AgentAvatar agent={agent} /> : <span aria-hidden="true" className="size-8 shrink-0 rounded-full bg-muted" />}
+      <div
+        className={cn(
+          "min-w-0 flex-1 rounded-2xl rounded-tl-md border border-dashed px-4 py-3",
+          failed ? "border-destructive/50" : "border-success/40",
+        )}
+      >
+        <div className="mb-1 flex items-center gap-2">
+          {agent ? <AgentBadge agent={agent} /> : <span className="text-xs font-medium">@{run.handle}</span>}
+          <span className={cn("text-xs", failed ? "text-destructive" : "text-success")}>
+            {failed ? "Couldn't finish" : run.text ? "Writing…" : "Thinking…"}
+          </span>
+          {failed && (
+            <Button variant="ghost" size="sm" className="ml-auto" onClick={onDismiss}>
+              Dismiss
+            </Button>
+          )}
+        </div>
+        {run.text && <p className={bodyText}>{run.text}</p>}
+        {run.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {run.error}
+          </p>
         )}
       </div>
-      {run.text && <p className="whitespace-pre-wrap break-words text-sm">{run.text}</p>}
-      {run.error && (
-        <p role="alert" className="text-sm text-destructive">
-          {run.error}
-        </p>
-      )}
     </li>
   );
 }
 
-function Composer({ pid, onSent }: { pid: number; onSent: (messageId: number) => void }) {
+const panelHeading = "text-[11px] font-semibold uppercase tracking-wider text-muted-foreground";
+
+/** What's running, what waits on you and what was made lately, beside the chat on wide screens. Errors stay quiet here. */
+function ActivityPanel({
+  pid,
+  live,
+  agents,
+  approvals,
+}: {
+  pid: number;
+  live: LiveRun[];
+  agents: Map<number, Agent>;
+  approvals: Approval[];
+}) {
+  const artifacts = useQuery({ queryKey: keys.artifacts(pid), queryFn: () => api.artifacts.list(pid) });
+  const running = live.filter((r) => r.status !== "failed");
+  const pending = approvals.filter((a) => a.status === "pending");
+  const recent = (artifacts.data ?? [])
+    .slice()
+    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    .slice(0, 4);
+  const nameOf = (id: number | null, fallback: string) => (id ? agents.get(id)?.name : undefined) ?? fallback;
+
+  return (
+    <aside
+      aria-label="Activity"
+      className="hidden w-80 shrink-0 flex-col gap-6 overflow-auto border-l border-border bg-sidebar p-5 xl:flex"
+    >
+      <section aria-labelledby="activity-running" className="space-y-2">
+        <h2 id="activity-running" className={panelHeading}>
+          Running now
+        </h2>
+        {running.length === 0 && <p className="text-sm text-muted-foreground">Nothing is running.</p>}
+        <ul className="space-y-2">
+          {running.map((r) => (
+            <li key={r.runId} className="rounded-[10px] border border-border bg-surface p-3 text-sm">
+              <span className="font-medium">{nameOf(r.agentId, r.handle)}</span>
+              <span className="mt-0.5 block text-xs text-success">
+                {r.status === "queued" ? "Queued" : r.text ? "Writing a reply" : "Thinking"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="activity-waiting" className="space-y-2">
+        <div className="flex items-center">
+          <h2 id="activity-waiting" className={cn(panelHeading, pending.length > 0 && "text-warning")}>
+            Waiting for you{pending.length > 0 && ` · ${pending.length}`}
+          </h2>
+          {pending.length > 0 && (
+            <Link to="/approvals" className="ml-auto text-xs text-primary hover:underline">
+              See all
+            </Link>
+          )}
+        </div>
+        {pending.length === 0 && <p className="text-sm text-muted-foreground">Nothing needs you.</p>}
+        <ul className="space-y-2">
+          {pending.slice(0, 4).map((a) => (
+            <li key={a.id} className="rounded-[10px] border border-warning/40 bg-warning/10 p-3 text-sm">
+              <span className="block break-words">{a.description}</span>
+              <span className="mt-0.5 block text-xs text-warning">Asked by {nameOf(a.requested_by_agent_id, "an agent")}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="activity-artifacts" className="space-y-2">
+        <h2 id="activity-artifacts" className={panelHeading}>
+          Recent artifacts
+        </h2>
+        {artifacts.isSuccess && recent.length === 0 && <p className="text-sm text-muted-foreground">No artifacts yet.</p>}
+        <ul className="space-y-1">
+          {recent.map((a) => (
+            <li key={a.id} className="flex items-center gap-2 py-1 text-sm">
+              <Link to={`/projects/${pid}/artifacts/${a.id}`} className="min-w-0 flex-1 truncate hover:underline">
+                {a.title}
+              </Link>
+              <ArtifactStateBadge state={a.state} />
+            </li>
+          ))}
+        </ul>
+      </section>
+    </aside>
+  );
+}
+
+export interface MentionOption {
+  key: string;
+  insert: string;
+  detail: string;
+  colour?: string;
+}
+
+/** The @word being typed just before the caret, if any. */
+export function mentionAt(text: string, caret: number): { start: number; query: string } | null {
+  const match = /(^|\s)@([\w:-]*)$/.exec(text.slice(0, caret));
+  if (!match) return null;
+  return { start: caret - match[2].length - 1, query: match[2].toLowerCase() };
+}
+
+/** Agents and switched-on flows whose handle starts with what's typed after the @, six at most. */
+export function mentionOptions(agents: Agent[], flows: Flow[], query: string): MentionOption[] {
+  const all: MentionOption[] = [
+    ...agents.map((a) => ({ key: `agent-${a.id}`, insert: `@${a.handle}`, detail: a.name, colour: a.colour })),
+    ...flows.filter((f) => f.enabled).map((f) => ({ key: `flow-${f.id}`, insert: f.handle, detail: f.name })),
+  ];
+  return all.filter((o) => o.insert.slice(1).toLowerCase().startsWith(query)).slice(0, 6);
+}
+
+function Composer({ pid, agents, onSent }: { pid: number; agents: Agent[]; onSent: (messageId: number) => void }) {
   const client = useQueryClient();
+  const flows = useFlows(pid);
+  const box = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");
+  const [caret, setCaret] = useState(0);
+  const [active, setActive] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
+
+  const mention = mentionAt(text, caret);
+  const options = mention ? mentionOptions(agents, flows.data ?? [], mention.query) : [];
+  const open = !dismissed && options.length > 0;
+  const current = open ? options[Math.min(active, options.length - 1)] : undefined;
+
   const send = useMutation({
     mutationFn: (content: string) => api.messages.send(pid, content),
     onSuccess: (message, content) => {
-      if (content === text.trim()) setText("");
+      if (content === text.trim()) {
+        setText("");
+        setCaret(0);
+      }
       // Show the new message at once, then follow the replies as they stream in.
       client.setQueryData<InfiniteData<MessagePage>>(messagesKey(pid), (data) => addMessage(data, message));
       onSent(message.id);
@@ -174,30 +424,113 @@ function Composer({ pid, onSent }: { pid: number; onSent: (messageId: number) =>
     const content = text.trim();
     if (content && !send.isPending) send.mutate(content);
   };
+  const edit = (value: string, at: number) => {
+    setText(value);
+    setCaret(at);
+    setActive(0);
+    setDismissed(false);
+  };
+  const pick = (option: MentionOption) => {
+    if (!mention) return;
+    const before = text.slice(0, mention.start) + option.insert + " ";
+    edit(before + text.slice(caret), before.length);
+    requestAnimationFrame(() => {
+      box.current?.focus();
+      box.current?.setSelectionRange(before.length, before.length);
+    });
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (current) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        setActive((i) => (Math.min(i, options.length - 1) + step + options.length) % options.length);
+        return;
+      }
+      if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+        e.preventDefault();
+        pick(current);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setDismissed(true);
+        return;
+      }
+    }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       submit();
     }
   };
+  const syncCaret = () => setCaret(box.current?.selectionStart ?? text.length);
+
   return (
-    <div className="space-y-2 border-t border-border p-3">
+    <div className="mx-auto w-full max-w-3xl space-y-2 px-6 pb-5">
       <ErrorNote error={send.error} />
       <FlowLauncher pid={pid} busy={send.isPending} onStart={(content) => send.mutate(content)} />
-      <form onSubmit={submit} className="flex items-end gap-2">
+      <form onSubmit={submit} className="relative rounded-2xl border border-border bg-surface p-3 focus-within:border-primary/60">
+        {open && (
+          <ul
+            id="mention-options"
+            role="listbox"
+            aria-label="Mention an agent or flow"
+            className="absolute bottom-full left-0 z-10 mb-2 w-72 space-y-0.5 rounded-xl border border-border bg-surface p-1.5 shadow-xl shadow-black/40"
+          >
+            {options.map((o) => (
+              <li
+                key={o.key}
+                id={`mention-${o.key}`}
+                role="option"
+                aria-selected={o === current}
+                className={cn("flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm", o === current && "bg-muted")}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  pick(o);
+                }}
+              >
+                {o.colour ? (
+                  <span aria-hidden="true" className="size-5 shrink-0 rounded-full" style={{ backgroundColor: o.colour }} />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-[10px] text-primary"
+                  >
+                    ▶
+                  </span>
+                )}
+                <span className={cn("shrink-0", !o.colour && "font-mono text-xs")}>{o.insert}</span>
+                <span className="ml-auto truncate text-xs text-muted-foreground">{o.detail}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         <Textarea
+          ref={box}
           aria-label="Message"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={open}
+          aria-controls={open ? "mention-options" : undefined}
+          aria-activedescendant={current ? `mention-${current.key}` : undefined}
           placeholder="Message an agent with @handle. Enter sends, Shift+Enter adds a line."
           rows={2}
-          className="min-h-0 resize-none"
+          className="min-h-0 resize-none border-0 bg-transparent px-1 shadow-none focus-visible:ring-0 focus-visible:outline-none"
           maxLength={20000}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => edit(e.target.value, e.target.selectionStart ?? e.target.value.length)}
           onKeyDown={onKeyDown}
+          onKeyUp={(e) => {
+            if (e.key.startsWith("Arrow") && !open) syncCaret();
+          }}
+          onClick={syncCaret}
         />
-        <Button type="submit" disabled={!text.trim() || send.isPending}>
-          Send
-        </Button>
+        <div className="mt-2 flex items-center justify-end gap-3">
+          <span className="text-xs text-muted-foreground">Type @ to mention an agent or flow</span>
+          <Button type="submit" disabled={!text.trim() || send.isPending}>
+            Send
+          </Button>
+        </div>
       </form>
     </div>
   );

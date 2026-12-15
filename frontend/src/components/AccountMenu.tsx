@@ -1,8 +1,13 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { NavLink, useNavigate } from "react-router-dom";
+import { Inbox, LogOut, Settings } from "lucide-react";
 import { api } from "@/lib/api";
 import { authKey } from "@/lib/auth";
-import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+const item =
+  "flex w-12 flex-col items-center gap-1 rounded-[10px] py-2 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground";
+const active = "bg-muted text-foreground";
 
 export function SignOutButton() {
   const client = useQueryClient();
@@ -16,22 +21,41 @@ export function SignOutButton() {
     },
   });
   return (
-    <Button variant="ghost" size="sm" onClick={() => signOut.mutate()} disabled={signOut.isPending}>
+    <button type="button" className={cn(item, "cursor-pointer")} onClick={() => signOut.mutate()} disabled={signOut.isPending}>
+      <LogOut className="size-5" aria-hidden="true" />
       Sign out
-    </Button>
+    </button>
   );
 }
 
+/** Approvals waiting across every project, for the badge on the rail. */
+function useWaitingCount() {
+  const pending = useQuery({ queryKey: ["approvals", "pending"], queryFn: () => api.approvals.all("pending") });
+  return pending.data?.filter((a) => a.status === "pending").length ?? 0;
+}
+
+/** The rail's links: approvals with how many wait for you, settings, and signing out. */
 export function TopNav() {
+  const waiting = useWaitingCount();
   return (
     <>
-      <Link to="/approvals" className="rounded-md px-3 py-1.5 text-sm hover:bg-muted">
+      <NavLink to="/approvals" className={({ isActive }) => cn(item, "relative", isActive && active)}>
+        <Inbox className="size-5" aria-hidden="true" />
         Approvals
-      </Link>
-      <Link to="/settings" className="rounded-md px-3 py-1.5 text-sm hover:bg-muted">
-        Settings
-      </Link>
-      <SignOutButton />
+        {waiting > 0 && (
+          <span className="absolute top-1 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 text-[10px] font-bold text-primary-foreground">
+            {waiting}
+            <span className="sr-only"> waiting</span>
+          </span>
+        )}
+      </NavLink>
+      <div className="mt-auto flex flex-col items-center gap-1">
+        <NavLink to="/settings" className={({ isActive }) => cn(item, isActive && active)}>
+          <Settings className="size-5" aria-hidden="true" />
+          Settings
+        </NavLink>
+        <SignOutButton />
+      </div>
     </>
   );
 }

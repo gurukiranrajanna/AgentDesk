@@ -4,19 +4,29 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `fix-e2e-project-heading`, a fix on top of the merged V1 code on main. It will be rewritten once this is approved and merged.
+> **Work in progress.** This README describes branch `redesign-chat-screen`, a new look for the app on top of the merged V1 code on main. It will be rewritten once this is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**Fix: the chat page crashed in current Chrome, which failed the end-to-end test on main**
+**A redesigned project screen: dark "command centre" look, with the chat at the centre**
 
-Opening a project showed the router's "Unexpected Application Error!" page ("destroy is not a function") instead of the project. Current Chrome returns a Promise from `scrollIntoView`, and the chat page's scroll-to-bottom effect returned that value, so React took it as the effect's clean-up and threw on the next render. Unit tests run in jsdom, where `scrollIntoView` returns nothing, so only the real-browser test caught it.
+Before: a light page with tabs across the top, plain boxed messages, and approvals only on their own page.
 
-- The scroll effect in `ChatPage.tsx` now returns nothing.
-- A unit test stubs `scrollIntoView` the way Chrome does and checks that sending a message keeps the page working.
-- When the end-to-end test fails in CI, the job now prints the page Playwright saw (`error-context.md`) in the log, so a failure can be read without downloading the report.
+After: a dark theme with violet for actions and amber for anything that needs you. The project opens on a three-column layout: who's on the team and what they're doing, the chat, and what's going on.
+
+- **Theme:** new colour tokens in `src/index.css` (background, surface, sidebar, rail, primary, accent, success, warning). Buttons, cards and inputs use them, so every page picks up the new look.
+- **App rail:** a slim left rail with the AgentDesk mark, Approvals (with a count of pending ones), Settings and Sign out (`AppShell.tsx`, `AccountMenu.tsx`).
+- **Project sidebar:** Chat, Board, Artifacts and Agents move from tabs to a side menu. The Team list shows each agent's avatar and whether it's working, waiting for you or idle. Flows stay listed below (`ProjectPage.tsx`).
+- **Chat:** your messages are bubbles on the right; agents' replies are cards with their avatar on the left; replies still being written show as dashed cards (`ChatPage.tsx`).
+- **Approvals in the chat:** a message that asks for your approval is an amber card with Approve and Reject buttons, and shows the result once decided. The Approvals page still works as before.
+- **Activity panel:** on wide screens, a right-hand panel shows what's running now, what's waiting for you (with a link to all approvals) and the latest artifacts.
+- **@ suggestions:** typing `@` in the message box lists matching agents and flows. Arrow keys move, Enter or Tab fills one in, Escape closes the list; Enter still sends when the list is closed.
+- The reply stream now lives on the project page (`src/lib/live.tsx`), so the sidebar can show who's working and a reply keeps streaming while you look at the board.
+- New tests in `ChatRedesign.test.tsx` cover the suggestions, the approval card, the activity panel and agent status.
+
+Mockups for this and later ideas (a visual flow builder for V2): the "AgentDesk redesign proposal" design page.
 
 ## Built so far
 
