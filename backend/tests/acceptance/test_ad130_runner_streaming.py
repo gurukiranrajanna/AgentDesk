@@ -34,7 +34,7 @@ def test_chat_and_streaming_work_with_the_network_switched_off(owner_client, stu
     stub.script("Use SQLite for V1.")
     sent = post(owner_client, pid, "@cto which database?")
     got = events(owner_client, f"/api/projects/{pid}/messages/{sent['id']}/stream")
-    assert [n for n, _ in got][0] == "run" and got[-1][0] == "done"
+    assert next(n for n, _ in got) == "run" and got[-1][0] == "done"
     assert "".join(d["text"] for n, d in got if n == "token") == "Use SQLite for V1."
     assert messages(owner_client, pid)[-1]["content"] == "Use SQLite for V1."
 

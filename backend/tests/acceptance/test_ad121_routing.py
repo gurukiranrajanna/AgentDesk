@@ -11,7 +11,7 @@ from tests.flow_helpers import FakeN8n, add_flow, flow_settings
 
 
 @pytest.fixture
-def settings(settings):  # noqa: F811 - narrows the shared fixture
+def settings(settings):  # narrows the shared fixture
     return flow_settings(settings)
 
 

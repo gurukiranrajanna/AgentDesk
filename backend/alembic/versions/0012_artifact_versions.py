@@ -4,6 +4,7 @@ Revision ID: 0012_artifact_versions
 Revises: 0011_artifacts
 """
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "0012_artifact_versions"

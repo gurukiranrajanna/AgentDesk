@@ -13,7 +13,7 @@ URL = f"https://{HOST}/webhook/agentdesk-create-issue"
 
 
 @pytest.fixture
-def settings(settings):  # noqa: F811
+def settings(settings):
     return flow_settings(settings)
 
 

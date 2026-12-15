@@ -6,8 +6,8 @@ cap errs on the side of stopping early rather than overspending.
 """
 import math
 from dataclasses import dataclass
-from decimal import Decimal
 from datetime import UTC, datetime, time, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select

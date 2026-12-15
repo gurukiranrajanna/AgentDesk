@@ -4,6 +4,7 @@ Revision ID: 0005_usage_table
 Revises: 0004_run_reply_link
 """
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "0005_usage_table"

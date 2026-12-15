@@ -4,6 +4,7 @@ Revision ID: 0007_settings
 Revises: 0006_run_usage_cost
 """
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "0007_settings"
