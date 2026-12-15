@@ -33,7 +33,10 @@ export function ChatPage() {
   const bottom = useRef<HTMLDivElement>(null);
   const lastId = messages.at(-1)?.id;
   const liveLength = stream.live.reduce((n, r) => n + r.text.length, 0);
-  useEffect(() => bottom.current?.scrollIntoView?.({ block: "end" }), [lastId, liveLength]);
+  // Braces matter: current Chrome returns a Promise from scrollIntoView, and React would take it as the clean-up.
+  useEffect(() => {
+    bottom.current?.scrollIntoView?.({ block: "end" });
+  }, [lastId, liveLength]);
 
   return (
     <div className="flex h-full flex-col">

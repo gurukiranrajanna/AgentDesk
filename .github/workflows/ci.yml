@@ -139,6 +139,13 @@ jobs:
         env:
           AGENTDESK_PYTHON: python
         run: npm run e2e
+      # Artifacts are not always easy to open, so print the page Playwright saw when a test failed.
+      - name: Show the page where the test failed
+        if: failure()
+        run: |
+          for f in test-results/*/error-context.md; do
+            [ -f "$f" ] && { echo "::group::$f"; cat "$f"; echo "::endgroup::"; }
+          done
       - name: Keep the Playwright report when it fails
         if: failure()
         uses: actions/upload-artifact@v4

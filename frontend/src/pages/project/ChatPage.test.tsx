@@ -5,6 +5,7 @@ import { renderApp } from "@/test/render";
 import { agent, message, project } from "@/test/data";
 import { signedIn } from "@/test/session";
 import type { Message } from "@/lib/types";
+import { vi } from "vitest";
 
 function setup(stored: Message[], extra: Record<string, unknown> = {}) {
   const list = stored.slice(); // oldest first
@@ -78,5 +79,28 @@ describe("chat thread (AD-7)", () => {
     await user.click(screen.getByRole("button", { name: "Show older messages" }));
     expect(await screen.findByText("note 1")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Show older messages" })).not.toBeInTheDocument();
+  });
+});
+
+describe("chat thread in current Chrome", () => {
+  // Current Chrome returns a Promise from scrollIntoView. The scroll effect must not hand that back
+  // to React as its clean-up, or the page crashes on the next message ("destroy is not a function").
+  afterEach(() => vi.restoreAllMocks());
+
+  it("keeps working when scrollIntoView returns a Promise", async () => {
+    const scroll = vi.fn(() => Promise.resolve());
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { value: scroll, configurable: true, writable: true });
+    try {
+      setup([message({ id: 1, content: "@pm plan the login page" })]);
+      renderApp("/projects/1");
+      const user = userEvent.setup();
+      await user.type(await screen.findByLabelText("Message"), "@pm hello{Enter}");
+      expect(await screen.findByText("@pm hello")).toBeInTheDocument();
+      expect(screen.queryByText("Unexpected Application Error!")).not.toBeInTheDocument();
+      expect(scroll).toHaveBeenCalled();
+    } finally {
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
   });
 });
