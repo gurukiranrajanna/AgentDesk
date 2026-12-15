@@ -15,7 +15,7 @@ export function ProjectHeader({ project }: { project: Project }) {
   const summary = useQuery({ queryKey: summaryKey(project.id), queryFn: () => api.projects.summary(project.id) });
   const s = summary.data;
   return (
-    <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-3">
+    <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-6 py-3.5">
       <h1 className="text-lg font-semibold">{project.name}</h1>
       {s && (
         <>
@@ -29,7 +29,7 @@ export function ProjectHeader({ project }: { project: Project }) {
               "no approvals waiting"
             )}
           </p>
-          <p aria-label="Model" className="ml-auto text-sm">
+          <p aria-label="Model" className="ml-auto rounded-full border border-border px-3 py-1 text-xs text-foreground/80">
             <span className="font-mono">{s.model}</span>
             {s.key.status === "set" ? (
               <span className="text-muted-foreground">
