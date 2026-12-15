@@ -23,5 +23,5 @@ def test_csrf_cookie_is_readable_by_the_web_app(client):
     from tests.conftest import OWNER
 
     r = client.post("/api/auth/setup", json=OWNER)
-    csrf_cookie = [c for c in r.headers.get_list("set-cookie") if c.startswith("agentdesk_csrf=")][0]
+    csrf_cookie = next(c for c in r.headers.get_list("set-cookie") if c.startswith("agentdesk_csrf="))
     assert "httponly" not in csrf_cookie.lower()

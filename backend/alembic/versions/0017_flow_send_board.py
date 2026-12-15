@@ -4,6 +4,7 @@ Revision ID: 0017_flow_send_board
 Revises: 0016_run_flow
 """
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "0017_flow_send_board"

@@ -4,6 +4,7 @@ Revision ID: 0009_tasks
 Revises: 0008_memory_facts
 """
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "0009_tasks"

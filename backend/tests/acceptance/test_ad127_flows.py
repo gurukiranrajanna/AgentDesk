@@ -13,7 +13,7 @@ URL = f"https://{HOST}/webhook/agentdesk"
 
 
 @pytest.fixture
-def settings(settings):  # noqa: F811 - narrows the shared fixture
+def settings(settings):  # narrows the shared fixture
     return flow_settings(settings)
 
 

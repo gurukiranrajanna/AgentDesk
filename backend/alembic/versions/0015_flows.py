@@ -4,6 +4,7 @@ Revision ID: 0015_flows
 Revises: 0014_message_approval_card
 """
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "0015_flows"

@@ -1,5 +1,4 @@
 """AD-120: list the flows a project can run, with each flow's @flow handle and inputs."""
-import httpx
 import pytest
 
 from tests.chat_helpers import messages, post, setup_team
@@ -16,7 +15,7 @@ ISSUE = {
 
 
 @pytest.fixture
-def settings(settings):  # noqa: F811
+def settings(settings):
     return flow_settings(settings)
 
 

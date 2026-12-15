@@ -1,8 +1,9 @@
 """Run Alembic migrations from code, so a fresh database is built from migrations alone."""
 from pathlib import Path
 
-from alembic import command
 from alembic.config import Config
+
+from alembic import command
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
