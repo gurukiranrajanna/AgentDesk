@@ -16,7 +16,7 @@ def test_handoff_runs_the_next_agent(owner_client, stub):
     depths = sorted(r["depth"] for r in runs(owner_client, pid))
     assert depths == [0, 1]
     # The handoff run starts from the CTO's reply, not the owner's message.
-    handoff = [r for r in runs(owner_client, pid) if r["depth"] == 1][0]
+    handoff = next(r for r in runs(owner_client, pid) if r["depth"] == 1)
     assert handoff["message_id"] != sent["id"]
 
 

@@ -1,7 +1,7 @@
 """AgentRunner backed by the Claude API, using the owner's own key (AD-17)."""
 import anthropic
 
-from app.runners.base import RunRequest, RunResult, RunnerError, TextSink, Usage
+from app.runners.base import RunnerError, RunRequest, RunResult, TextSink, Usage
 
 DEFAULT_MODEL = "claude-opus-5-5"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"

@@ -4,6 +4,7 @@ Revision ID: 0014_message_approval_card
 Revises: 0013_approvals
 """
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "0014_message_approval_card"

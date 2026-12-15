@@ -4,6 +4,7 @@ Revision ID: 0010_task_links
 Revises: 0009_tasks
 """
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "0010_task_links"

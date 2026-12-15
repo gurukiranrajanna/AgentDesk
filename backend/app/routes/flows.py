@@ -8,11 +8,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import flows
-from app.flow_templates import STARTER_FLOWS
 from app.auth import require_owner
 from app.config import Settings
 from app.deps import get_app_settings, get_db
 from app.errors import ApiError, not_found
+from app.flow_templates import STARTER_FLOWS
 from app.models import Flow
 from app.routes.projects import get_project
 from app.schemas import FlowCreate, FlowInput, FlowOut, FlowStarter, FlowUpdate

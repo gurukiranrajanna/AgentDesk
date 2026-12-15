@@ -2,7 +2,7 @@
 from collections import deque
 from collections.abc import Callable, Iterable
 
-from app.runners.base import RunRequest, RunResult, RunnerError, TextSink, Usage
+from app.runners.base import RunnerError, RunRequest, RunResult, TextSink, Usage
 
 STUB_MODEL = "stub"
 
