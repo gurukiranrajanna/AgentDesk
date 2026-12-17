@@ -4,32 +4,27 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-36-workspace-invites`, part of V2 sprint 1, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-37-multi-user-signup`, part of V2 sprint 1, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-36: projects belong to a workspace, and people join by invite**
+**AD-37: more than one person can have an account**
 
-Before: the workspace tables existed, but projects belonged to no one in particular and there was no way to add anyone.
+Before: AgentDesk had exactly one owner account, made at first-run setup.
 
-After: every project lives in a workspace, and each person only sees the projects of the workspace they're working in. An owner or admin invites someone by email; the invite link works for 7 days and only for that address. Accepting it adds them as a member and switches them to that workspace.
+After: other people can make accounts too, each with their own password, and any number of people can be signed in at once. Each person sees only the workspace they're working in, so two people signed in side by side never see each other's projects.
 
-- **Migration** `0019_project_workspace_invites`: adds `projects.workspace_id` (existing projects go to the owner's workspace) and a `workspace_invites` table. Only a hash of each invite token is stored.
-- **Which workspace you're in** is kept in the signed session cookie. Switching keeps you signed in with the same CSRF token. If you're removed from a workspace, you land back in your first one.
-- **Project lookups** are limited to the current workspace: a project in another workspace reads as not found, for listing, opening, editing and deleting. The rest of the routes (agents, chat, approvals, keys) get the same treatment in AD-38.
-- **New endpoints:**
-  - `GET /api/workspaces`: the workspaces you're in, marking the current one.
-  - `POST /api/workspaces`: start a workspace (you're its owner) and switch to it.
-  - `POST /api/workspaces/{id}/switch`: work in another of your workspaces.
-  - `GET /api/workspace` and `PATCH /api/workspace`: the current workspace and its members; owners and admins can rename it.
-  - `POST /api/workspace/invites`: invite an email address as `admin` or `member` (owners and admins only). The token is shown once. Inviting the same address again cancels the earlier invite.
-  - `GET /api/invites/{token}`: what an invite is for, without signing in.
-  - `POST /api/invites/accept`: join and switch. Works for a signed-in user with no workspace yet.
-- Listing and cancelling invites is AD-116, which isn't in this sprint yet. Signing up from an invite comes with AD-37.
-- **New tests** in `tests/test_workspace_invites.py`: projects stay in their workspace, an invited user sees only the workspace they work in, switching keeps the CSRF token, invites are single-use, expire after 7 days, work for one address only and are replaced by a new invite, members can't invite or rename, and the migration moves V1 projects into the owner's workspace.
-- Older tests that make projects by hand now give them a workspace (`tests/workspace_helpers.py`).
+- **First account:** still made by first-run setup (`POST /api/auth/setup`), as before.
+- **Sign-up** (`POST /api/auth/signup` with email, password and an optional invite token):
+  - With an invite sent to that email address, the new account joins that workspace and nothing else.
+  - Without an invite, sign-up only works when it's open (`AGENTDESK_SIGNUP=open`). The new account then gets a workspace of its own.
+  - The default is `invite`, so a fresh install doesn't let strangers in. `GET /api/auth/status` reports which mode is on.
+- **Rules:** one account per email address (case doesn't matter), passwords of at least 10 characters, and failed sign-ups count toward the same 5-tries limit as failed sign-ins.
+- **Audit:** a new account and its workspace membership are in the audit log.
+- The web app has no sign-up screen yet; it still shows setup and sign-in. A sign-up screen and invite page come with the frontend work in a later sprint.
+- **New tests** in `tests/test_signup.py`: two people signed in at once seeing only their own projects, invite-only by default, sign-up through an invite joining only that workspace, invites for another address or expired invites refused, one account per email, rate limiting, and the audit entries.
 
 ## Built so far
 
@@ -130,6 +125,7 @@ V2, sprint 1 (users and workspaces):
 1. AD-40: Postgres as the database, and a copy from V1 SQLite
 2. AD-74: Workspaces, workspace members and an audit log of every change
 3. AD-36: Projects belong to a workspace, with email invites
+4. AD-37: Multi-user sign-up and login
 
 ## Run it
 
@@ -159,7 +155,7 @@ The copy builds the Postgres database from the migrations, refuses one that alre
 
 ### Settings
 
-Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`.
+Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`, `AGENTDESK_SIGNUP`.
 
 Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
 

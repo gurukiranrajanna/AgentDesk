@@ -17,7 +17,7 @@ CSRF_COOKIE = "agentdesk_csrf"
 CSRF_HEADER = "x-csrf-token"
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 # No session exists yet for these, and they are rate limited instead.
-EXEMPT = {"/api/auth/login", "/api/auth/setup"}
+EXEMPT = {"/api/auth/login", "/api/auth/setup", "/api/auth/signup"}
 
 
 def _reject() -> JSONResponse:

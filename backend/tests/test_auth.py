@@ -11,7 +11,7 @@ def test_password_hash_round_trip():
 
 
 def test_status_reports_setup_needed_before_owner_exists(client):
-    assert client.get("/api/auth/status").json() == {"setup_needed": True, "signed_in": False}
+    assert client.get("/api/auth/status").json() == {"setup_needed": True, "signed_in": False, "signup": "invite"}
 
 
 def test_setup_creates_owner_and_signs_in(client):

@@ -1,4 +1,8 @@
-"""Owner login, logout and first-run setup (AD-19). V1 has exactly one owner account."""
+"""Sign-up, login, logout and first-run setup.
+
+AD-19 started with one owner account. AD-37 lets more people make accounts: the first account still comes
+from setup, and later ones sign up, with an invite unless sign-up is open (`AGENTDESK_SIGNUP=open`).
+"""
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -10,8 +14,8 @@ from app.deps import get_db
 from app.errors import ApiError
 from app.models import User
 from app.passwords import hash_password, verify_password
-from app.schemas import AuthStatus, Credentials, Me, OwnerSetup
-from app.workspaces import create_workspace
+from app.schemas import AuthStatus, Credentials, Me, OwnerSetup, SignUp
+from app.workspaces import accept_invite, create_workspace, find_invite, invite_status
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -53,6 +57,7 @@ def status(request: Request, db: Session = Depends(get_db)):
     return AuthStatus(
         setup_needed=_owner_count(db) == 0,
         signed_in=bool(data and db.get(User, data.user_id)),
+        signup=request.app.state.settings.signup,
     )
 
 
@@ -71,15 +76,66 @@ def setup(body: OwnerSetup, request: Request, response: Response, db: Session = 
     return user
 
 
-@router.post("/login", response_model=Me)
-def login(body: Credentials, request: Request, response: Response, db: Session = Depends(get_db)):
-    limiter = request.app.state.login_limiter
-    key = request.client.host if request.client else "local"
-    wait = limiter.retry_after(key)
+def _limit_key(request: Request) -> str:
+    return request.client.host if request.client else "local"
+
+
+def _check_limit(request: Request) -> None:
+    wait = request.app.state.login_limiter.retry_after(_limit_key(request))
     if wait:
         raise ApiError(
-            429, "too_many_attempts", f"Too many failed sign-ins. Try again in {wait // 60 + 1} minutes."
+            429, "too_many_attempts", f"Too many failed attempts. Try again in {wait // 60 + 1} minutes."
         ).with_headers({"Retry-After": str(wait)})
+
+
+@router.post("/signup", response_model=Me, status_code=201)
+def signup(body: SignUp, request: Request, response: Response, db: Session = Depends(get_db)):
+    """Make an account (AD-37) and sign in.
+
+    With an invite token for this email address you join that workspace. Without one you get a workspace of
+    your own, but only when sign-up is open. Failed attempts count toward the same limit as failed sign-ins.
+    """
+    _check_limit(request)
+    limiter = request.app.state.login_limiter
+
+    def refuse(status: int, code: str, message: str) -> ApiError:
+        limiter.record_failure(_limit_key(request))
+        return ApiError(status, code, message)
+
+    if _owner_count(db) == 0:
+        raise ApiError(409, "setup_needed", "No account exists yet. Use first-run setup to make the owner account.")
+    email = body.email.lower()
+    invite = None
+    if body.invite_token:
+        invite = find_invite(db, body.invite_token)
+        if invite is None or invite_status(invite) != "valid":
+            raise refuse(409, "invite_invalid", "This invite can't be used. Ask for a new one.")
+        if invite.email != email:
+            raise refuse(409, "invite_invalid", "This invite is for another email address.")
+    elif request.app.state.settings.signup != "open":
+        raise refuse(403, "invite_required", "You need an invite to make an account here.")
+    if db.scalar(select(User.id).where(User.email == email)) is not None:
+        raise refuse(409, "email_taken", "An account with this email already exists. Sign in instead.")
+
+    user = User(email=email, password_hash=hash_password(body.password))
+    db.add(user)
+    db.flush()
+    audit.set_actor(db, user.id)
+    if invite is not None:
+        workspace_id = accept_invite(db, invite, user).workspace_id
+    else:
+        workspace_id = create_workspace(db, user).id
+    db.commit()
+    limiter.record_success(_limit_key(request))
+    _start_session(request, response, user, workspace_id)
+    return user
+
+
+@router.post("/login", response_model=Me)
+def login(body: Credentials, request: Request, response: Response, db: Session = Depends(get_db)):
+    _check_limit(request)
+    limiter = request.app.state.login_limiter
+    key = _limit_key(request)
     user = db.scalar(select(User).where(User.email == body.email.lower()))
     if user is None or not verify_password(body.password, user.password_hash):
         limiter.record_failure(key)
