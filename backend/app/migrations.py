@@ -11,7 +11,8 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 def alembic_config(database_url: str) -> Config:
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
-    cfg.set_main_option("sqlalchemy.url", database_url)
+    # Alembic's config treats "%" as interpolation, and Postgres URLs often hold one (an escaped password or socket path).
+    cfg.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
     return cfg
 
 
