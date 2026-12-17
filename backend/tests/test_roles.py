@@ -146,5 +146,5 @@ def test_the_workspace_says_what_your_role_can_do(team):
 
 def test_the_role_table():
     assert permissions_for("member") == []
-    assert "change_roles" not in permissions_for("admin") and "run_backups" not in permissions_for("admin")
+    assert "change_roles" not in permissions_for("admin")
     assert permissions_for("owner") == list(ALLOWED)

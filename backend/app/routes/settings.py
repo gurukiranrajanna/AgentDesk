@@ -1,12 +1,14 @@
-"""Read and change the owner's settings: daily spend cap and time zone (AD-94)."""
+"""Read and change the install's settings: daily spend cap and time zone (AD-94).
+
+AD-38: these cover every workspace in the install, so only the account that set it up can read or change them.
+"""
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from app import owner_settings
-from app.auth import require_owner
 from app.deps import get_db
 from app.models import User
-from app.permissions import require
+from app.permissions import require_install_admin
 from app.schemas import SettingsOut, SettingsUpdate
 from app.usage import micros_to_dollars, spend_today_micros
 
@@ -23,13 +25,13 @@ def _out(db: Session, request: Request) -> SettingsOut:
 
 
 @router.get("", response_model=SettingsOut)
-def read_settings(request: Request, db: Session = Depends(get_db), _: User = Depends(require_owner)):
+def read_settings(request: Request, db: Session = Depends(get_db), _: User = Depends(require_install_admin)):
     return _out(db, request)
 
 
-@router.patch("", response_model=SettingsOut, dependencies=[Depends(require("change_settings"))])
+@router.patch("", response_model=SettingsOut)
 def update_settings(
-    body: SettingsUpdate, request: Request, db: Session = Depends(get_db), _: User = Depends(require_owner)
+    body: SettingsUpdate, request: Request, db: Session = Depends(get_db), _: User = Depends(require_install_admin)
 ):
     sent = body.model_fields_set
     if "daily_spend_cap_usd" in sent:
