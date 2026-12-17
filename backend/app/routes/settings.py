@@ -6,6 +6,7 @@ from app import owner_settings
 from app.auth import require_owner
 from app.deps import get_db
 from app.models import User
+from app.permissions import require
 from app.schemas import SettingsOut, SettingsUpdate
 from app.usage import micros_to_dollars, spend_today_micros
 
@@ -26,7 +27,7 @@ def read_settings(request: Request, db: Session = Depends(get_db), _: User = Dep
     return _out(db, request)
 
 
-@router.patch("", response_model=SettingsOut)
+@router.patch("", response_model=SettingsOut, dependencies=[Depends(require("change_settings"))])
 def update_settings(
     body: SettingsUpdate, request: Request, db: Session = Depends(get_db), _: User = Depends(require_owner)
 ):

@@ -4,27 +4,32 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-37-multi-user-signup`, part of V2 sprint 1, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-39-roles-permissions`, part of V2 sprint 1, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-37: more than one person can have an account**
+**AD-39: owner, admin and member roles**
 
-Before: AgentDesk had exactly one owner account, made at first-run setup.
+Before: everyone in a workspace could do everything, including approving artifacts and editing agents.
 
-After: other people can make accounts too, each with their own password, and any number of people can be signed in at once. Each person sees only the workspace they're working in, so two people signed in side by side never see each other's projects.
+After: what you can do depends on your role in the workspace. Members do the everyday work. Owners and admins also approve, edit agents and flows, and run the workspace. Only owners change roles. A member can't approve an artifact.
 
-- **First account:** still made by first-run setup (`POST /api/auth/setup`), as before.
-- **Sign-up** (`POST /api/auth/signup` with email, password and an optional invite token):
-  - With an invite sent to that email address, the new account joins that workspace and nothing else.
-  - Without an invite, sign-up only works when it's open (`AGENTDESK_SIGNUP=open`). The new account then gets a workspace of its own.
-  - The default is `invite`, so a fresh install doesn't let strangers in. `GET /api/auth/status` reports which mode is on.
-- **Rules:** one account per email address (case doesn't matter), passwords of at least 10 characters, and failed sign-ups count toward the same 5-tries limit as failed sign-ins.
-- **Audit:** a new account and its workspace membership are in the audit log.
-- The web app has no sign-up screen yet; it still shows setup and sign-in. A sign-up screen and invite page come with the frontend work in a later sprint.
-- **New tests** in `tests/test_signup.py`: two people signed in at once seeing only their own projects, invite-only by default, sign-up through an invite joining only that workspace, invites for another address or expired invites refused, one account per email, rate limiting, and the audit entries.
+| Step | Member | Admin | Owner |
+|---|---|---|---|
+| Read projects, chat, tasks, artifacts, memory; create projects; ask for an artifact's sign-off | yes | yes | yes |
+| Approve or reject an approval | no | yes | yes |
+| Add, change or remove agents and flows | no | yes | yes |
+| Delete a project, change the spend cap and time zone | no | yes | yes |
+| Rename the workspace, invite people, remove members | no | yes | yes |
+| Change roles, remove an owner, run backups | no | no | yes |
+
+- **Where it lives:** `app/permissions.py` holds the table. Routes use `require("approve")` and the like, and a refusal says which role is needed and what yours is.
+- **New endpoints:** `PATCH /api/workspace/members/{user_id}` changes a role (owners only). `DELETE /api/workspace/members/{user_id}` removes someone, or lets you leave. A workspace always keeps at least one owner.
+- `GET /api/workspace` now lists what your role can do (`permissions`), so the web app can hide buttons you can't use.
+- A role change takes effect on the person's next request; nobody needs to sign in again.
+- **New tests** in `tests/test_roles.py`: a member can't approve an artifact, members can't change agents, flows, settings or invites but can chat and work on tasks, admins run the workspace but can't change roles, promotions and demotions take effect at once, the last owner can't leave or step down, and removing and leaving.
 
 ## Built so far
 
@@ -126,6 +131,7 @@ V2, sprint 1 (users and workspaces):
 2. AD-74: Workspaces, workspace members and an audit log of every change
 3. AD-36: Projects belong to a workspace, with email invites
 4. AD-37: Multi-user sign-up and login
+5. AD-39: Owner, admin and member roles
 
 ## Run it
 

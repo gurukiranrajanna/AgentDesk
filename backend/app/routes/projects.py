@@ -8,6 +8,7 @@ from app.auth import require_owner
 from app.deps import get_db
 from app.errors import not_found
 from app.models import LlmKey, Project
+from app.permissions import require
 from app.schemas import ProjectCreate, ProjectOut, ProjectUpdate
 
 router = APIRouter(prefix="/api/projects", tags=["projects"], dependencies=[Depends(require_owner)])
@@ -57,7 +58,7 @@ def update_project(project_id: int, body: ProjectUpdate, db: Session = Depends(g
     return project
 
 
-@router.delete("/{project_id}", status_code=204)
+@router.delete("/{project_id}", status_code=204, dependencies=[Depends(require("delete_projects"))])
 def delete_project(project_id: int, db: Session = Depends(get_db)):
     db.delete(get_project(db, project_id))
     db.commit()
