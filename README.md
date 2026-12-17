@@ -4,35 +4,23 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-40-postgres`, the first V2 ticket, on top of main. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-74-workspace-tables`, part of V2 sprint 1, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-40: Postgres as the database, with a one-command copy of your V1 SQLite data**
+**AD-74: workspaces, workspace members and an audit log of every change**
 
-Before: AgentDesk only ran on a SQLite file, and nothing checked that the migrations or queries worked anywhere else.
+Before: one owner and their data, with no idea of a team and no record of who changed what.
 
-After: point `AGENTDESK_DATABASE_URL` at Postgres and everything works the same. The full backend test suite passes on Postgres, CI runs it there on every pull request, and a copy command moves an existing V1 SQLite database into Postgres with every row and id kept.
+After: each user belongs to a workspace with a role, and every insert, update and delete is written to an audit log in the same transaction. The audit log names who made the change (or AgentDesk itself, for agent and flow work), the workspace, the kind of row and which fields changed, but never the values.
 
-- **Driver:** `psycopg` (version 3) is now a backend dependency. Postgres URLs look like `postgresql+psycopg://user:password@localhost:5432/agentdesk`.
-- **Copy your data:** `python -m app.dbcopy --source sqlite:///./agentdesk.db --target postgresql+psycopg://...` builds the target from the migrations, refuses a target that already has rows or a source on another migration, copies every table, and moves the Postgres id counters past the copied rows. It prints the row count per table (`app/dbcopy.py`).
-- **Tests on Postgres:** set `AGENTDESK_TEST_POSTGRES_URL` to a server URL whose user may create databases, and `pytest` runs every test on Postgres. Each test gets its own copy of one migrated template database, so the run stays fast (`tests/conftest.py`). Without it, tests use SQLite as before.
-- **New tests** in `tests/test_postgres.py`: the copy keeps every row identical (including the two foreign-key cycles, artifacts and their versions, and messages, approvals and runs), the copied database keeps working with fresh ids, and the copy refuses a non-empty target or a source without migrations.
-- **CI:** a new `backend-postgres` job runs the suite, `alembic upgrade head` and `alembic check` against a Postgres 16 service.
-- **Fix:** a database URL with a `%` in it (an escaped password or socket path) no longer breaks Alembic (`app/migrations.py`).
-- **Backups:** the nightly backup still copies a SQLite file only. On Postgres it stays off, and "Back up now" says it needs SQLite. Postgres backups come with AD-148 and AD-149.
-
-### Move an existing V1 install to Postgres
-
-```bash
-cd backend
-alembic upgrade head    # bring the SQLite file up to the latest migration first
-python -m app.dbcopy --source sqlite:///./agentdesk.db --target postgresql+psycopg://agentdesk:PASSWORD@localhost:5432/agentdesk
-```
-
-Then set `AGENTDESK_DATABASE_URL` in `backend/.env` to the Postgres URL and start the app. Keep the SQLite file until you've checked everything is there.
+- **Tables** (migration `0018_workspaces_and_audit`): `workspaces`, `workspace_members` (one row per user per workspace, role `owner`, `admin` or `member`) and `audit_log`.
+- **Your existing data:** upgrading a V1 database gives the owner a workspace called "My workspace", with them as its owner. A new install creates it at first-run setup.
+- **Audit log** (`app/audit.py`): hooked into every database session. Sign-in tells the session who is acting and in which workspace. Changes from agent runs and flows have no user, which reads as AgentDesk. The audit log itself and spend metering aren't logged. Deleting a workspace or user keeps their history, with the link emptied.
+- **New tests** in `tests/test_workspaces_and_audit.py`: membership rules, the migration for a V1 owner, create, update and delete entries with the right user and fields, agent work logged as AgentDesk, no values in the log, history kept after a workspace is deleted.
+- Projects don't belong to a workspace yet; that's the next ticket, AD-36.
 
 ## Built so far
 
@@ -131,6 +119,7 @@ Then set `AGENTDESK_DATABASE_URL` in `backend/.env` to the Postgres URL and star
 V2, sprint 1 (users and workspaces):
 
 1. AD-40: Postgres as the database, and a copy from V1 SQLite
+2. AD-74: Workspaces, workspace members and an audit log of every change
 
 ## Run it
 
@@ -147,6 +136,16 @@ pytest -q                   # backend tests
 ```
 
 To use Postgres, set `AGENTDESK_DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/agentdesk`. To run the tests on Postgres, set `AGENTDESK_TEST_POSTGRES_URL` to a server URL whose user may create databases, e.g. `postgresql+psycopg://postgres:postgres@localhost:5432/postgres`.
+
+### Move a V1 install to Postgres
+
+```bash
+cd backend
+alembic upgrade head    # bring the SQLite file up to the latest migration first
+python -m app.dbcopy --source sqlite:///./agentdesk.db --target postgresql+psycopg://agentdesk:PASSWORD@localhost:5432/agentdesk
+```
+
+The copy builds the Postgres database from the migrations, refuses one that already has rows, and keeps every row and id (AD-40). Then set `AGENTDESK_DATABASE_URL` in `backend/.env` to the Postgres URL and start the app. Keep the SQLite file until you've checked everything is there.
 
 ### Settings
 

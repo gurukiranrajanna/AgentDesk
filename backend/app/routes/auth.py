@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import sessions
+from app import audit, sessions
 from app.auth import current_session, require_owner
 from app.csrf import CSRF_COOKIE
 from app.deps import get_db
@@ -11,6 +11,7 @@ from app.errors import ApiError
 from app.models import User
 from app.passwords import hash_password, verify_password
 from app.schemas import AuthStatus, Credentials, Me, OwnerSetup
+from app.workspaces import create_workspace
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -53,6 +54,9 @@ def setup(body: OwnerSetup, request: Request, response: Response, db: Session = 
         raise ApiError(409, "owner_exists", "The owner account already exists. Sign in instead.")
     user = User(email=body.email.lower(), password_hash=hash_password(body.password))
     db.add(user)
+    db.flush()
+    audit.set_actor(db, user.id)
+    create_workspace(db, user)  # AD-74: the owner's data lives in a workspace of their own
     db.commit()
     _start_session(request, response, user)
     return user

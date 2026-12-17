@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-from app import csrf, errors, headers, owner_settings, security_net
+from app import audit, csrf, errors, headers, owner_settings, security_net
 from app.backup import NightlyBackup
 from app.chat.events import StreamHub
 from app.config import Settings, check_required_secrets, get_settings
@@ -36,6 +36,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     check_required_secrets(settings)  # AD-77: refuse to start without secrets
     install_logging_filter()  # AD-83
+    audit.install()  # AD-74: every change goes to the audit log
     app = FastAPI(title="AgentDesk", version="0.1.0", lifespan=_lifespan)
     app.state.settings = settings
     app.state.db = Database(settings.database_url)
