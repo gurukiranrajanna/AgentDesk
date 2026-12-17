@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import audit, sessions
-from app.auth import current_session, require_owner
+from app.auth import current_session, require_signed_in
 from app.csrf import CSRF_COOKIE
 from app.deps import get_db
 from app.errors import ApiError
@@ -16,9 +16,8 @@ from app.workspaces import create_workspace
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
-def _start_session(request: Request, response: Response, user: User) -> None:
+def write_session(request: Request, response: Response, data: sessions.SessionData) -> None:
     secret = request.app.state.settings.session_secret.get_secret_value()
-    data = sessions.new_session(user.id)
     response.set_cookie(
         sessions.COOKIE_NAME,
         sessions.encode(secret, data),
@@ -32,6 +31,16 @@ def _start_session(request: Request, response: Response, user: User) -> None:
     response.set_cookie(
         CSRF_COOKIE, data.csrf, max_age=sessions.MAX_AGE_SECONDS, httponly=False, samesite="strict", path="/"
     )
+
+
+def switch_workspace(request: Request, response: Response, workspace_id: int) -> None:
+    """Keep the session (and its CSRF token) but work in another workspace from now on (AD-36)."""
+    data = request.state.session
+    write_session(request, response, sessions.SessionData(data.user_id, data.issued_at, data.csrf, workspace_id))
+
+
+def _start_session(request: Request, response: Response, user: User, workspace_id: int | None = None) -> None:
+    write_session(request, response, sessions.new_session(user.id, workspace_id))
 
 
 def _owner_count(db: Session) -> int:
@@ -56,9 +65,9 @@ def setup(body: OwnerSetup, request: Request, response: Response, db: Session = 
     db.add(user)
     db.flush()
     audit.set_actor(db, user.id)
-    create_workspace(db, user)  # AD-74: the owner's data lives in a workspace of their own
+    ws = create_workspace(db, user)  # AD-74: the owner's data lives in a workspace of their own
     db.commit()
-    _start_session(request, response, user)
+    _start_session(request, response, user, ws.id)
     return user
 
 
@@ -89,5 +98,5 @@ def logout(response: Response):
 
 
 @router.get("/me", response_model=Me)
-def me(user: User = Depends(require_owner)):
+def me(user: User = Depends(require_signed_in)):
     return user

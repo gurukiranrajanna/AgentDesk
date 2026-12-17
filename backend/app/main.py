@@ -27,6 +27,7 @@ from app.routes import (
     runs,
     summary,
     tasks,
+    workspaces,
 )
 from app.routes import settings as settings_routes
 from app.runners.factory import make_runner_factory
@@ -64,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(flows.router)
     app.include_router(backups.router)
     app.include_router(summary.router)
+    app.include_router(workspaces.router)
     return app
 
 

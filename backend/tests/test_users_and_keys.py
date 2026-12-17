@@ -3,6 +3,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.keys import key_for_project
 from app.models import LlmKey, Project, User
+from tests.workspace_helpers import workspace_id
 
 
 def _user(session):
@@ -23,7 +24,7 @@ def test_project_with_no_override_uses_the_default_key(session):
     u = _user(session)
     default = LlmKey(user_id=u.id, encrypted_key="enc-a", last4="aaaa", is_default=True)
     other = LlmKey(user_id=u.id, encrypted_key="enc-b", last4="bbbb")
-    p = Project(name="Shop")
+    p = Project(workspace_id=workspace_id(session), name="Shop")
     session.add_all([default, other, p])
     session.flush()
     assert key_for_project(session, p).id == default.id
@@ -35,7 +36,7 @@ def test_project_override_wins_over_the_default(session):
     own = LlmKey(user_id=u.id, encrypted_key="enc-b", last4="bbbb")
     session.add_all([default, own])
     session.flush()
-    p = Project(name="Shop", llm_key_id=own.id)
+    p = Project(workspace_id=workspace_id(session), name="Shop", llm_key_id=own.id)
     session.add(p)
     session.flush()
     assert key_for_project(session, p).id == own.id
@@ -46,7 +47,7 @@ def test_deleting_a_key_clears_the_project_link_but_keeps_the_project(session):
     own = LlmKey(user_id=u.id, encrypted_key="enc-b", last4="bbbb")
     session.add(own)
     session.flush()
-    p = Project(name="Shop", llm_key_id=own.id)
+    p = Project(workspace_id=workspace_id(session), name="Shop", llm_key_id=own.id)
     session.add(p)
     session.commit()
     session.delete(own)

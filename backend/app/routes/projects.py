@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import tenancy
 from app.auth import require_owner
 from app.deps import get_db
 from app.errors import not_found
@@ -13,20 +14,23 @@ router = APIRouter(prefix="/api/projects", tags=["projects"], dependencies=[Depe
 
 
 def get_project(db: Session, project_id: int) -> Project:
+    """The project, if it is in the request's workspace (AD-36). Another workspace's project is "not found"."""
     project = db.get(Project, project_id)
-    if project is None:
+    ws = tenancy.workspace_id(db)
+    if project is None or (ws is not None and project.workspace_id != ws):
         raise not_found("Project", project_id)
     return project
 
 
 @router.get("", response_model=list[ProjectOut])
 def list_projects(db: Session = Depends(get_db)):
-    return db.scalars(select(Project).order_by(Project.created_at, Project.id)).all()
+    q = select(Project).where(Project.workspace_id == tenancy.workspace_id(db))
+    return db.scalars(q.order_by(Project.created_at, Project.id)).all()
 
 
 @router.post("", response_model=ProjectOut, status_code=201)
 def create_project(body: ProjectCreate, db: Session = Depends(get_db)):
-    project = Project(name=body.name, description=body.description)
+    project = Project(name=body.name, description=body.description, workspace_id=tenancy.workspace_id(db))
     db.add(project)
     db.commit()
     return project

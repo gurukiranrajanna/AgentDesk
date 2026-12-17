@@ -416,3 +416,62 @@ class ProjectSummary(BaseModel):
     approvals_waiting: int
     model: str
     key: KeyStatus
+
+
+# --- V2 workspaces and invites (AD-36) ---------------------------------------------------------------
+
+WorkspaceRole = Literal["owner", "admin", "member"]
+InviteRole = Literal["admin", "member"]
+
+
+class WorkspaceCreate(In):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class WorkspaceUpdate(In):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class WorkspaceOut(BaseModel):
+    id: int
+    name: str
+    role: WorkspaceRole
+    current: bool
+
+
+class MemberOut(BaseModel):
+    user_id: int
+    email: str
+    role: WorkspaceRole
+
+
+class CurrentWorkspace(BaseModel):
+    id: int
+    name: str
+    role: WorkspaceRole
+    members: list[MemberOut]
+
+
+class InviteCreate(In):
+    email: EmailStr
+    role: InviteRole = "member"
+
+
+class InviteCreated(Out):
+    id: int
+    email: str
+    role: InviteRole
+    expires_at: datetime
+    # Shown once. Send it to the person; AgentDesk keeps only a hash.
+    token: str
+
+
+class InvitePreview(BaseModel):
+    workspace_name: str
+    email: str
+    role: InviteRole
+    status: Literal["valid", "expired", "accepted", "revoked"]
+
+
+class InviteAccept(In):
+    token: str = Field(min_length=10, max_length=200)

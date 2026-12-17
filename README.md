@@ -4,23 +4,32 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-74-workspace-tables`, part of V2 sprint 1, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-36-workspace-invites`, part of V2 sprint 1, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-74: workspaces, workspace members and an audit log of every change**
+**AD-36: projects belong to a workspace, and people join by invite**
 
-Before: one owner and their data, with no idea of a team and no record of who changed what.
+Before: the workspace tables existed, but projects belonged to no one in particular and there was no way to add anyone.
 
-After: each user belongs to a workspace with a role, and every insert, update and delete is written to an audit log in the same transaction. The audit log names who made the change (or AgentDesk itself, for agent and flow work), the workspace, the kind of row and which fields changed, but never the values.
+After: every project lives in a workspace, and each person only sees the projects of the workspace they're working in. An owner or admin invites someone by email; the invite link works for 7 days and only for that address. Accepting it adds them as a member and switches them to that workspace.
 
-- **Tables** (migration `0018_workspaces_and_audit`): `workspaces`, `workspace_members` (one row per user per workspace, role `owner`, `admin` or `member`) and `audit_log`.
-- **Your existing data:** upgrading a V1 database gives the owner a workspace called "My workspace", with them as its owner. A new install creates it at first-run setup.
-- **Audit log** (`app/audit.py`): hooked into every database session. Sign-in tells the session who is acting and in which workspace. Changes from agent runs and flows have no user, which reads as AgentDesk. The audit log itself and spend metering aren't logged. Deleting a workspace or user keeps their history, with the link emptied.
-- **New tests** in `tests/test_workspaces_and_audit.py`: membership rules, the migration for a V1 owner, create, update and delete entries with the right user and fields, agent work logged as AgentDesk, no values in the log, history kept after a workspace is deleted.
-- Projects don't belong to a workspace yet; that's the next ticket, AD-36.
+- **Migration** `0019_project_workspace_invites`: adds `projects.workspace_id` (existing projects go to the owner's workspace) and a `workspace_invites` table. Only a hash of each invite token is stored.
+- **Which workspace you're in** is kept in the signed session cookie. Switching keeps you signed in with the same CSRF token. If you're removed from a workspace, you land back in your first one.
+- **Project lookups** are limited to the current workspace: a project in another workspace reads as not found, for listing, opening, editing and deleting. The rest of the routes (agents, chat, approvals, keys) get the same treatment in AD-38.
+- **New endpoints:**
+  - `GET /api/workspaces`: the workspaces you're in, marking the current one.
+  - `POST /api/workspaces`: start a workspace (you're its owner) and switch to it.
+  - `POST /api/workspaces/{id}/switch`: work in another of your workspaces.
+  - `GET /api/workspace` and `PATCH /api/workspace`: the current workspace and its members; owners and admins can rename it.
+  - `POST /api/workspace/invites`: invite an email address as `admin` or `member` (owners and admins only). The token is shown once. Inviting the same address again cancels the earlier invite.
+  - `GET /api/invites/{token}`: what an invite is for, without signing in.
+  - `POST /api/invites/accept`: join and switch. Works for a signed-in user with no workspace yet.
+- Listing and cancelling invites is AD-116, which isn't in this sprint yet. Signing up from an invite comes with AD-37.
+- **New tests** in `tests/test_workspace_invites.py`: projects stay in their workspace, an invited user sees only the workspace they work in, switching keeps the CSRF token, invites are single-use, expire after 7 days, work for one address only and are replaced by a new invite, members can't invite or rename, and the migration moves V1 projects into the owner's workspace.
+- Older tests that make projects by hand now give them a workspace (`tests/workspace_helpers.py`).
 
 ## Built so far
 
@@ -120,6 +129,7 @@ V2, sprint 1 (users and workspaces):
 
 1. AD-40: Postgres as the database, and a copy from V1 SQLite
 2. AD-74: Workspaces, workspace members and an audit log of every change
+3. AD-36: Projects belong to a workspace, with email invites
 
 ## Run it
 

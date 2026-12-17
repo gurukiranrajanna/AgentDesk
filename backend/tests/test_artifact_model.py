@@ -4,10 +4,11 @@ from sqlalchemy.exc import IntegrityError
 
 from app.artifacts import StateError, move
 from app.models import Artifact, Project, Task
+from tests.workspace_helpers import workspace_id
 
 
 def make(session, **kw):
-    p = Project(name="P")
+    p = Project(workspace_id=workspace_id(session), name="P")
     session.add(p)
     session.flush()
     a = Artifact(project_id=p.id, title="Spec", **kw)

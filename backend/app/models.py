@@ -19,6 +19,7 @@ ARTIFACT_KINDS = ("doc", "code")
 ARTIFACT_STATES = ("draft", "reviewed", "approved")
 APPROVAL_STATUSES = ("pending", "approved", "rejected")
 WORKSPACE_ROLES = ("owner", "admin", "member")
+INVITE_ROLES = ("admin", "member")  # a workspace has one owner, who isn't invited
 AUDIT_ACTIONS = ("create", "update", "delete")
 
 
@@ -53,6 +54,8 @@ class Project(Base):
     __tablename__ = "projects"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # V2: every project belongs to one workspace (AD-36).
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(120))
     description: Mapped[str] = mapped_column(Text, default="")
     # NULL means the project uses the owner's default key (AD-68).
@@ -373,3 +376,24 @@ class AuditLogEntry(Base):
     # JSON list of the changed field names.
     fields: Mapped[str] = mapped_column(Text, default="[]")
     created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+
+
+class WorkspaceInvite(Base):
+    """An invite to join a workspace (AD-36). Only a hash of the invite token is stored."""
+
+    __tablename__ = "workspace_invites"
+    __table_args__ = (CheckConstraint(_in("role", INVITE_ROLES), name="role"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    email: Mapped[str] = mapped_column(String(254))
+    role: Mapped[str] = mapped_column(String(10), default="member")
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    invited_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column()
+    accepted_at: Mapped[datetime | None] = mapped_column(default=None)
+    accepted_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
+    revoked_at: Mapped[datetime | None] = mapped_column(default=None)
+
+    workspace: Mapped[Workspace] = relationship()
