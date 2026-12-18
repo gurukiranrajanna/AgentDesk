@@ -22,6 +22,7 @@ BOT_SCOPES = (
     "channels:history",  # AD-60: replies in a thread the bot is part of
     "groups:history",
     "channels:read",  # AD-58, AD-61: the channel pickers
+    "channels:join",  # AD-58: join a public channel when it's linked to a project
     "groups:read",
     "chat:write",  # replies, approvals and notifications
     "chat:write.customize",  # an agent's reply shows under the agent's name

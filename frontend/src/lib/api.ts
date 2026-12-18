@@ -63,6 +63,7 @@ async function request<R>(method: string, path: string, body?: unknown): Promise
 const get = <R>(path: string) => request<R>("GET", path);
 const post = <R>(path: string, body?: unknown) => request<R>("POST", path, body ?? {});
 const patch = <R>(path: string, body: unknown) => request<R>("PATCH", path, body);
+const put = <R>(path: string, body: unknown) => request<R>("PUT", path, body);
 const del = (path: string) => request<void>("DELETE", path);
 
 function query(params: Record<string, string | number | undefined | null>): string {
@@ -88,6 +89,10 @@ export const api = {
     status: () => get<T.SlackStatus>("/api/slack"),
     install: () => post<{ url: string }>("/api/slack/install"),
     disconnect: () => del("/api/slack"),
+    channels: () => get<T.SlackChannel[]>("/api/slack/channels"),
+    links: () => get<T.SlackLink[]>("/api/slack/links"),
+    link: (pid: number, channelId: string | null) =>
+      put<T.SlackLink | null>(`${p(pid)}/slack-channel`, { channel_id: channelId }),
   },
   workspace: {
     current: () => get<T.CurrentWorkspace>("/api/workspace"),

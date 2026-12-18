@@ -62,6 +62,8 @@ describe("Connections page (AD-57)", () => {
         connected_at: "2026-12-18T10:00:00",
       }),
       "DELETE /api/slack": undefined,
+      "GET /api/projects": [],
+      "GET /api/slack/channels": [],
     });
     renderApp("/settings/connections?slack=connected");
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -118,5 +120,97 @@ describe("Connections page (AD-57)", () => {
     expect(
       await (await region()).findByText(/isn't set up on this server yet/),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Slack channels linked to projects (AD-58)", () => {
+  const projects = [
+    {
+      id: 1,
+      name: "Website",
+      description: "",
+      llm_key_id: null,
+      created_at: "2026-12-01T00:00:00",
+    },
+    {
+      id: 2,
+      name: "Ops",
+      description: "",
+      llm_key_id: null,
+      created_at: "2026-12-01T00:00:00",
+    },
+  ];
+  const channels = (websiteLinked: boolean) => [
+    { id: "G0HR", name: "hr", is_private: true, project_id: null },
+    {
+      id: "C0WEB",
+      name: "website",
+      is_private: false,
+      project_id: websiteLinked ? 1 : null,
+    },
+  ];
+
+  it("links a channel to a project, and says when the bot must be invited", async () => {
+    let linked = false;
+    const api = fakeApi({
+      ...signedIn,
+      "GET /api/slack": slack({ connected: true, status: "active" }),
+      "GET /api/projects": projects,
+      "GET /api/slack/channels": () => channels(linked),
+      "PUT /api/projects/1/slack-channel": () => {
+        linked = true;
+        return {
+          project_id: 1,
+          channel_id: "C0WEB",
+          channel_name: "website",
+          bot_in_channel: true,
+        };
+      },
+      "PUT /api/projects/2/slack-channel": {
+        project_id: 2,
+        channel_id: "G0HR",
+        channel_name: "hr",
+        bot_in_channel: false,
+      },
+    });
+    renderApp("/settings/connections");
+    const website = await (
+      await region()
+    ).findByRole("combobox", { name: "Slack channel for Website" });
+    expect(website).toHaveValue("");
+    await userEvent.selectOptions(website, "C0WEB");
+    expect(
+      api.calls.find(
+        (c) => c.method === "PUT" && c.path === "/api/projects/1/slack-channel",
+      )?.body,
+    ).toEqual({ channel_id: "C0WEB" });
+    await vi.waitFor(() => expect(website).toHaveValue("C0WEB"));
+
+    const ops = (await region()).getByRole("combobox", {
+      name: "Slack channel for Ops",
+    });
+    expect(
+      within(ops).getByRole("option", { name: "#website" }),
+    ).toBeDisabled(); // already Website's
+    await userEvent.selectOptions(ops, "G0HR");
+    expect(
+      await (await region()).findByText(/type \/invite @AgentDesk/),
+    ).toBeInTheDocument();
+  });
+
+  it("shows members the links without letting them change them", async () => {
+    fakeApi({
+      ...signedIn,
+      "GET /api/slack": slack({
+        connected: true,
+        status: "active",
+        can_manage: false,
+      }),
+      "GET /api/projects": projects,
+      "GET /api/slack/channels": channels(true),
+    });
+    renderApp("/settings/connections");
+    expect(await (await region()).findByText("#website")).toBeInTheDocument();
+    expect((await region()).queryByRole("combobox")).not.toBeInTheDocument();
   });
 });

@@ -1,11 +1,19 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
-import type { SlackStatus } from "@/lib/types";
+import type {
+  Project,
+  SlackChannel,
+  SlackLink,
+  SlackStatus,
+} from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, ErrorNote } from "@/components/ui/card";
+import { Select } from "@/components/ui/input";
 
 export const slackKey = ["slack"];
+const channelsKey = ["slack", "channels"];
 
 /** What Slack's redirect back to this page means, keyed by its ?slack= value (AD-57). */
 const RESULTS: Record<string, { ok: boolean; text: string }> = {
@@ -78,6 +86,9 @@ function SlackCard() {
         </div>
         <ErrorNote error={slack.error} />
         {slack.data && <SlackBody status={slack.data} />}
+        {slack.data?.connected && slack.data.status === "active" && (
+          <ChannelLinks canManage={slack.data.can_manage} />
+        )}
       </Card>
     </section>
   );
@@ -175,5 +186,105 @@ function SlackBody({ status }: { status: SlackStatus }) {
       )}
       <ErrorNote error={connect.error ?? disconnect.error} />
     </div>
+  );
+}
+
+/** Which Slack channel talks to which project (AD-58). A mention of @AgentDesk there goes to that project. */
+function ChannelLinks({ canManage }: { canManage: boolean }) {
+  const projects = useQuery({
+    queryKey: ["projects"],
+    queryFn: api.projects.list,
+  });
+  const channels = useQuery({
+    queryKey: channelsKey,
+    queryFn: api.slack.channels,
+  });
+  return (
+    <div className="space-y-2 border-t border-border pt-3">
+      <h3 className="text-sm font-semibold">Channels</h3>
+      <p className="text-sm text-muted-foreground">
+        Link a channel to a project. Then mention @AgentDesk and an agent there,
+        like @AgentDesk @ceo what's next? The replies come back in a thread.
+      </p>
+      <ErrorNote error={projects.error ?? channels.error} />
+      {projects.data && channels.data && (
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-muted-foreground">
+              <th className="py-1 font-medium">Project</th>
+              <th className="py-1 font-medium">Slack channel</th>
+            </tr>
+          </thead>
+          <tbody>
+            {projects.data.map((project) => (
+              <ChannelRow
+                key={project.id}
+                project={project}
+                channels={channels.data}
+                canManage={canManage}
+              />
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+function ChannelRow({
+  project,
+  channels,
+  canManage,
+}: {
+  project: Project;
+  channels: SlackChannel[];
+  canManage: boolean;
+}) {
+  const client = useQueryClient();
+  const [joined, setJoined] = useState<SlackLink | null>(null);
+  const current = channels.find((c) => c.project_id === project.id);
+  const link = useMutation({
+    mutationFn: (channelId: string | null) =>
+      api.slack.link(project.id, channelId),
+    onSuccess: (result) => {
+      setJoined(result);
+      return client.invalidateQueries({ queryKey: channelsKey });
+    },
+  });
+  return (
+    <tr className="border-t border-border align-top">
+      <td className="py-2 pr-3">{project.name}</td>
+      <td className="space-y-1 py-2">
+        {canManage ? (
+          <Select
+            aria-label={`Slack channel for ${project.name}`}
+            value={current?.id ?? ""}
+            disabled={link.isPending}
+            onChange={(e) => link.mutate(e.target.value || null)}
+          >
+            <option value="">Not linked</option>
+            {channels.map((c) => (
+              <option
+                key={c.id}
+                value={c.id}
+                disabled={c.project_id !== null && c.project_id !== project.id}
+              >
+                #{c.name}
+                {c.is_private ? " (private)" : ""}
+              </option>
+            ))}
+          </Select>
+        ) : (
+          <span>{current ? `#${current.name}` : "Not linked"}</span>
+        )}
+        {joined && !joined.bot_in_channel && (
+          <p className="text-muted-foreground">
+            #{joined.channel_name} is private, so type /invite @AgentDesk there
+            in Slack.
+          </p>
+        )}
+        <ErrorNote error={link.error} />
+      </td>
+    </tr>
   );
 }

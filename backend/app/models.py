@@ -111,6 +111,12 @@ class Message(Base):
     approval_id: Mapped[int | None] = mapped_column(
         ForeignKey("approvals.id", ondelete="SET NULL", use_alter=True), default=None
     )
+    # AD-58: the Slack thread this message belongs to, and its own Slack timestamp once it is in Slack.
+    # A message from Slack has its ts from the start; a reply gets one when it is posted there.
+    slack_thread_id: Mapped[int | None] = mapped_column(
+        ForeignKey("slack_threads.id", ondelete="SET NULL", use_alter=True), index=True, default=None
+    )
+    slack_ts: Mapped[str | None] = mapped_column(String(32), default=None)
 
     agent: Mapped[Agent | None] = relationship()
     runs: Mapped[list["Run"]] = relationship(
@@ -570,4 +576,38 @@ class SlackInstall(Base):
     status: Mapped[str] = mapped_column(String(10), default="active")
     error: Mapped[str] = mapped_column(Text, default="")
     installed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class SlackChannel(Base):
+    """A Slack channel linked to a project (AD-58): an @AgentDesk mention there goes to that project's agents.
+
+    A project has at most one channel and a channel belongs to one project, so a mention has one place to go.
+    """
+
+    __tablename__ = "slack_channels"
+    __table_args__ = (UniqueConstraint("install_id", "channel_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    install_id: Mapped[int] = mapped_column(ForeignKey("slack_installs.id", ondelete="CASCADE"), index=True)
+    channel_id: Mapped[str] = mapped_column(String(32))
+    channel_name: Mapped[str] = mapped_column(String(120), default="")
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), unique=True)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class SlackThread(Base):
+    """A Slack thread that is also a conversation in a project's chat (AD-58, AD-60).
+
+    thread_ts is the Slack timestamp of the thread's first message, which Slack uses as the thread's id.
+    """
+
+    __tablename__ = "slack_threads"
+    __table_args__ = (UniqueConstraint("install_id", "channel_id", "thread_ts"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    install_id: Mapped[int] = mapped_column(ForeignKey("slack_installs.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    channel_id: Mapped[str] = mapped_column(String(32))
+    thread_ts: Mapped[str] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)

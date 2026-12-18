@@ -36,6 +36,8 @@ from app.routes import (
 )
 from app.routes import settings as settings_routes
 from app.runners.factory import make_runner_factory
+from app.slack import sync as slack_sync
+from app.slack.events import SeenEvents
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -44,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_logging_filter()  # AD-83
     audit.install()  # AD-74: every change goes to the audit log
     tenancy.install()  # AD-38: a signed-in session only sees its own workspace
+    slack_sync.install()  # AD-58: replies to a Slack thread's message join that thread
     app = FastAPI(title="AgentDesk", version="0.1.0", lifespan=_lifespan)
     app.state.settings = settings
     app.state.db = Database(settings.database_url)
@@ -53,6 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.streams = StreamHub()  # AD-91
     app.state.flow_transport = None  # AD-30: tests swap in a fake n8n
     app.state.slack_transport = None  # AD-57: tests swap in a fake Slack
+    app.state.slack_seen = SeenEvents()  # AD-58: an event Slack sends twice is handled once
     security_net.install(app, settings.cors_origins, settings.public_url)
     errors.install(app)
     csrf.install(app)

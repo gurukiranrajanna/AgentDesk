@@ -4,10 +4,11 @@ An owner or admin presses Connect, Slack asks them to allow the app, and Slack s
 /api/slack/oauth/callback with a code. AgentDesk swaps the code for a bot token, stores it encrypted and
 shows the connection as active in settings.
 """
+import json
 import logging
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,12 +17,15 @@ from app import tenancy
 from app.auth import Membership, current_membership, require_owner
 from app.config import Settings, slack_configured
 from app.deps import get_db
-from app.errors import ApiError
-from app.models import SlackInstall, WorkspaceMember
+from app.errors import ApiError, conflict
+from app.models import SlackChannel, SlackInstall, WorkspaceMember
 from app.permissions import MANAGERS, can, require
-from app.schemas import SlackInstallLink, SlackStatus
-from app.slack import oauth
+from app.routes.projects import get_project
+from app.schemas import SlackChannelChoice, SlackChannelOut, SlackInstallLink, SlackLinkOut, SlackStatus
+from app.slack import events as slack_events
+from app.slack import oauth, verify
 from app.slack.client import SlackClient, SlackError
+from app.slack.sync import mark_broken
 
 log = logging.getLogger(__name__)
 
@@ -138,3 +142,124 @@ def disconnect(request: Request, db: Session = Depends(get_db)):
     db.delete(install)
     db.commit()
     return Response(status_code=204)
+
+
+# AD-58: messages from Slack, and the channels linked to projects.
+
+MAX_CHANNEL_PAGES = 5
+
+
+def _active_install(db: Session) -> SlackInstall:
+    install = current_install(db)
+    if install is None:
+        raise ApiError(409, "slack_not_connected", "Connect Slack first, under Settings > Connections.")
+    if install.status != "active":
+        raise ApiError(409, "slack_broken", "Slack stopped accepting AgentDesk. Connect Slack again to fix it.")
+    return install
+
+
+def _bot(request: Request, db: Session, install: SlackInstall) -> SlackClient:
+    return client(request.app.state, bot_token(request.app.state, install))
+
+
+def _slack_failed(db: Session, install: SlackInstall, exc: SlackError) -> ApiError:
+    if exc.token_dead:
+        mark_broken(db, install, exc)
+        return ApiError(409, "slack_broken", "Slack stopped accepting AgentDesk. Connect Slack again to fix it.")
+    return ApiError(502, "slack_error", f"Slack didn't answer as expected ({exc.code}). Try again in a moment.")
+
+
+@router.post("/api/slack/events", include_in_schema=False)
+async def slack_event(request: Request, background: BackgroundTasks):
+    """Slack's Events API. Answered at once; the work happens after, because Slack waits only three seconds."""
+    settings = _settings(request)
+    if not slack_configured(settings):
+        raise ApiError(404, "not_found", "Slack isn't set up on this server.")
+    body = await request.body()
+    if not verify.is_from_slack(
+        settings.slack_signing_secret.get_secret_value(), request.headers.get("x-slack-request-timestamp", ""),
+        body, request.headers.get("x-slack-signature", ""),
+    ):
+        raise ApiError(401, "bad_signature", "This request isn't signed by Slack.")
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        raise ApiError(400, "bad_request", "Slack sent something that isn't JSON.") from None
+    if payload.get("type") == "url_verification":  # Slack checking the address when the app is set up
+        return {"challenge": str(payload.get("challenge", ""))}
+    if payload.get("type") == "event_callback" and request.app.state.slack_seen.first_time(str(payload.get("event_id", ""))):
+        background.add_task(slack_events.handle, request.app.state, payload)
+    return Response(status_code=200)
+
+
+@router.get("/api/slack/channels", response_model=list[SlackChannelOut], dependencies=[Depends(require_owner)])
+def list_channels(request: Request, db: Session = Depends(get_db)):
+    """The Slack workspace's channels AgentDesk can see, with the project each is linked to."""
+    if current_install(db) is None:
+        return []
+    install = _active_install(db)
+    linked = {c.channel_id: c.project_id for c in db.scalars(select(SlackChannel).where(SlackChannel.install_id == install.id))}
+    found: list[SlackChannelOut] = []
+    cursor = ""
+    try:
+        for _ in range(MAX_CHANNEL_PAGES):
+            page = _bot(request, db, install).call("conversations.list", params={
+                "types": "public_channel,private_channel", "exclude_archived": "true", "limit": "200", "cursor": cursor,
+            })
+            for c in page.get("channels", []):
+                found.append(SlackChannelOut(
+                    id=c["id"], name=c.get("name", ""), is_private=bool(c.get("is_private")), project_id=linked.get(c["id"]),
+                ))
+            cursor = (page.get("response_metadata") or {}).get("next_cursor") or ""
+            if not cursor:
+                break
+    except SlackError as exc:
+        raise _slack_failed(db, install, exc) from None
+    return sorted(found, key=lambda c: c.name)
+
+
+@router.get("/api/slack/links", response_model=list[SlackLinkOut], dependencies=[Depends(require_owner)])
+def list_links(db: Session = Depends(get_db)):
+    """Which project each linked channel belongs to (projects of this workspace only)."""
+    return db.scalars(select(SlackChannel).order_by(SlackChannel.channel_name)).all()
+
+
+@router.put(
+    "/api/projects/{project_id}/slack-channel", response_model=SlackLinkOut | None,
+    dependencies=[Depends(require("manage_workspace"))],
+)
+def link_channel(project_id: int, body: SlackChannelChoice, request: Request, db: Session = Depends(get_db)):
+    """Link a Slack channel to the project, or unlink with no channel. Mentions in that channel then come here."""
+    get_project(db, project_id)
+    install = _active_install(db)
+    current = db.scalar(select(SlackChannel).where(SlackChannel.project_id == project_id))
+    if body.channel_id is None:
+        if current is not None:
+            db.delete(current)
+            db.commit()
+        return None
+    taken = db.scalar(select(SlackChannel).where(
+        SlackChannel.install_id == install.id, SlackChannel.channel_id == body.channel_id,
+        SlackChannel.project_id != project_id,
+    ))
+    if taken is not None:
+        other = get_project(db, taken.project_id)
+        raise conflict(f"#{taken.channel_name} is already linked to {other.name}. Unlink it there first.")
+    slack = _bot(request, db, install)
+    try:
+        info = slack.call("conversations.info", params={"channel": body.channel_id})["channel"]
+        in_channel = bool(info.get("is_member"))
+        if not in_channel and not info.get("is_private"):
+            slack.call("conversations.join", json={"channel": body.channel_id})  # needed to hear mentions there
+            in_channel = True
+    except SlackError as exc:
+        if exc.code == "channel_not_found":
+            raise ApiError(422, "validation_error", "Slack has no such channel, or AgentDesk can't see it.",
+                           [{"field": "channel_id", "message": "Pick a channel from the list."}]) from None
+        raise _slack_failed(db, install, exc) from None
+    link = current or SlackChannel(install_id=install.id, project_id=project_id)
+    link.channel_id, link.channel_name = body.channel_id, str(info.get("name") or "")[:120]
+    db.add(link)
+    db.commit()
+    return SlackLinkOut(project_id=project_id, channel_id=link.channel_id, channel_name=link.channel_name,
+                        bot_in_channel=in_channel)

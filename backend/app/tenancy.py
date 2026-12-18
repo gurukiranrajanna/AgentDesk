@@ -30,7 +30,9 @@ from app.models import (
     Project,
     Run,
     Setting,
+    SlackChannel,
     SlackInstall,
+    SlackThread,
     Summon,
     Task,
     UsageRecord,
@@ -73,6 +75,8 @@ SCOPED: dict[type, Callable] = {
     AuditLogEntry: lambda ws: AuditLogEntry.workspace_id == ws,
     Summon: lambda ws: Summon.workspace_id == ws,
     SlackInstall: lambda ws: SlackInstall.workspace_id == ws,
+    SlackChannel: lambda ws: SlackChannel.project_id.in_(_projects(ws)),
+    SlackThread: lambda ws: SlackThread.project_id.in_(_projects(ws)),
 }
 
 # Tables that aren't filtered, and why.

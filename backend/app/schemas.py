@@ -650,3 +650,24 @@ class SlackStatus(Out):
 
 class SlackInstallLink(Out):
     url: str
+
+
+class SlackChannelOut(Out):
+    """AD-58: a channel in the connected Slack workspace, and the project it's linked to, if any."""
+
+    id: str
+    name: str
+    is_private: bool
+    project_id: int | None = None
+
+
+class SlackLinkOut(Out):
+    project_id: int
+    channel_id: str
+    channel_name: str
+    # False for a private channel AgentDesk hasn't been invited to; mentions there can't reach it yet.
+    bot_in_channel: bool = True
+
+
+class SlackChannelChoice(In):
+    channel_id: str | None = Field(default=None, max_length=32, pattern=r"^[CG][A-Z0-9]+$")

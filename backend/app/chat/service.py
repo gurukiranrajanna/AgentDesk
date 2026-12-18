@@ -20,6 +20,7 @@ from app.models import Agent, Artifact, Flow, Message, Project, Run, utcnow
 from app.redact import redact
 from app.runners import RunnerError, RunRequest, Turn, Usage
 from app.runners.factory import RunnerFactory
+from app.slack import sync as slack_sync
 from app.templates import TEAM_RULES
 from app.usage import record_usage, spend_today_micros
 
@@ -540,10 +541,13 @@ def dispatch(state, message_id: int) -> None:
     try:
         with state.db.SessionLocal() as db:
             tenancy.bind_to_message(db, message_id)  # AD-38: agents only see their own workspace
+            in_slack = slack_sync.follow_thread(db, message_id)  # AD-58: replies join the Slack thread
             ChatService(
                 db, state.runner_factory, state.cipher,
                 max_steps=state.settings.max_steps_per_message, stream=stream, defaults=state.settings,
                 flow_transport=getattr(state, "flow_transport", None),
             ).handle(message_id)
+        if in_slack:
+            slack_sync.after_dispatch(state, message_id)
     finally:
         stream.close()

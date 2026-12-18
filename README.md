@@ -4,25 +4,25 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-57-slack-oauth`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-58-slack-routing`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-57: Slack app install and OAuth**
+**AD-58: Slack messages to the same router as the web chat**
 
-Before: AgentDesk had no way to reach Slack.
+Before: Slack could be connected, but nothing said in Slack reached the agents.
 
-After: an owner or admin connects a Slack workspace from Settings > Connections, and the connection shows as active there.
+After: mention @AgentDesk and an agent in a Slack channel linked to a project, like `@AgentDesk @ceo what's next?`, and the message goes into that project's chat as yours. The agents answer exactly as they do on the web, and their replies come back in a thread under your message.
 
-- **Connect:** Connect Slack sends you to Slack to allow the app. Slack sends you back with a code, AgentDesk swaps it for a bot token, stores the token encrypted with the master key, and shows the Slack workspace as Active. Members see the connection but can't change it.
-- **Safety:** the session cookie doesn't come back from Slack (it's SameSite=Strict), so the link to Slack carries who started it, signed with the session secret and good for ten minutes. A Slack workspace connects to one AgentDesk workspace only. Disconnect revokes the token in Slack.
-- **Broken connections:** if Slack later refuses the token, the card says Needs reconnecting and offers Connect Slack again.
-- **Server settings:** `AGENTDESK_PUBLIC_URL` (the address people and Slack reach AgentDesk at, also allowed past the Host check) and `AGENTDESK_SLACK_CLIENT_ID`, `AGENTDESK_SLACK_CLIENT_SECRET` and `AGENTDESK_SLACK_SIGNING_SECRET`. Without them the card says Slack isn't set up on this server.
-- **Setting up the Slack app:** at api.slack.com/apps, create an app, add the redirect URL `<public url>/api/slack/oauth/callback` under OAuth & Permissions, and copy the client ID, client secret and signing secret into `backend/.env`. The bot scopes AgentDesk asks for are listed in `backend/app/slack/oauth.py`.
-- **Code:** `backend/app/slack/` (client and OAuth state), `backend/app/routes/slack.py`, the `slack_installs` table (migration 0026), and `frontend/src/pages/ConnectionsPage.tsx`.
-- **Tests:** `backend/tests/test_slack_install.py` (connect, cancel, tampered or old links, Slack refusing the code, disconnect, roles, the public host) against a fake Slack; `frontend/src/pages/ConnectionsPage.test.tsx`.
+- **Linking channels:** an owner or admin picks a Slack channel for each project on Settings > Connections. AgentDesk joins a public channel by itself. A private channel needs `/invite @AgentDesk` in Slack, and the page says so. A channel belongs to one project at a time.
+- **Who is speaking:** AgentDesk matches the Slack user to a member of the workspace by the email on their Slack profile, so their role and the summon rules (AD-39, AD-42) apply as on the web. Someone it can't match, a channel that isn't linked, or a mention with no agent gets a note only they can see.
+- **Replies:** each agent posts under its own name in the thread. Messages that came from Slack are never posted back, events Slack resends are handled once, and other bots never start work.
+- **Safety:** every request from Slack must carry a valid signature made with the signing secret and be under five minutes old. If Slack refuses the token, the connection shows Needs reconnecting and stops being used.
+- **Setting up the Slack app:** under Event Subscriptions, set the request URL to `<public url>/api/slack/events` and subscribe the bot to `app_mention`. Reinstall the app if it was connected before this change, so it gets the `channels:join` scope.
+- **Code:** `backend/app/slack/events.py` (mentions in), `sync.py` (replies out), `text.py` (Slack text to Markdown and back), `verify.py` (signatures), new routes in `backend/app/routes/slack.py`, the `slack_channels` and `slack_threads` tables (migration 0027), and the Channels table on `frontend/src/pages/ConnectionsPage.tsx`.
+- **Tests:** `backend/tests/test_slack_routing.py`, including "an @ceo message in Slack gets the same reply as on the web", against a fake Slack; `frontend/src/pages/ConnectionsPage.test.tsx`.
 
 ## Built so far
 
@@ -167,6 +167,7 @@ V2, sprint 4 (visual builder):
 V2, sprint 5 (Slack):
 
 1. AD-57: Slack app install and OAuth
+2. AD-58: Slack mentions go to the same router as the web chat, with replies in a thread.
 
 ## Run it
 

@@ -378,3 +378,18 @@ export interface SlackStatus {
   connected_at: string | null;
   can_manage: boolean;
 }
+
+/** A Slack channel AgentDesk can see, and the project it is linked to (AD-58). */
+export interface SlackChannel {
+  id: string;
+  name: string;
+  is_private: boolean;
+  project_id: number | null;
+}
+
+export interface SlackLink {
+  project_id: number;
+  channel_id: string;
+  channel_name: string;
+  bot_in_channel: boolean;
+}
