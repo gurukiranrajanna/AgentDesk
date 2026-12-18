@@ -4,26 +4,22 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-53-node-panel`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-54-publish`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-53: step settings panel**
+**AD-54: save and publish workflows**
 
-Before: a step's agent, prompt or address could only be changed through the API.
+Before: the builder could only save a draft; publishing, which lets chat run the workflow, was only in the API.
 
-After: picking a step on the canvas opens its settings in a side panel, and every change shows on the step straight away. With no step picked, the panel edits the workflow's inputs.
+After: the builder has a Publish button. It saves any unsaved changes first, then publishes, so what goes live is what's on the canvas. Chat then runs the workflow as `@flow:name`.
 
-- **Every step:** a label shown on the canvas, and a step id. Renaming a step updates every `{{steps.old}}` that uses it, and its arrows. A taken or badly formed id is refused with a message.
-- **Agent steps:** which agent to ask (an agent that isn't in the project is flagged) and what to ask it.
-- **Webhook steps:** the address and the text to send. **Approval steps:** what to ask you to approve.
-- **Retries:** agent and webhook steps can try again up to 3 times if they fail.
-- **References:** the panel lists what the step can use: `{{previous}}`, the workflow's inputs and steps that run before it.
-- **Inputs:** add, name, describe, mark required or remove up to 10 inputs; names must be unique.
-- **Code:** `frontend/src/components/workflow/StepPanel.tsx`, and the `update`, `rename` and `inputs` actions in `draft.ts`.
-- **Tests:** `StepPanel.test.tsx` (6) and 4 new tests in `draft.test.ts`.
+- **Status:** the badge reads Draft, Published, or Unpublished changes, including edits not yet saved. Publish turns into Publish changes once a version is live, and is off when nothing has changed or there are no steps.
+- **Problems:** if publishing is refused (an agent that isn't in the project, a webhook host that isn't allowed), the builder lists why and marks each step that needs fixing. Pressing a problem opens that step's settings; editing clears the list.
+- **Code:** `frontend/src/pages/project/WorkflowBuilderPage.tsx` (`publishProblems`), `api.workflows.publish`, and screen-reader text for step marks in `Canvas.tsx`. The publish endpoint and chat run came in AD-117.
+- **Tests:** `WorkflowPublish.test.tsx` (4). Chat running a published workflow is covered in `backend/tests/test_workflow_api.py`.
 
 ## Built so far
 
@@ -159,6 +155,7 @@ V2, sprint 4 (visual builder):
 1. AD-112: Workflow list page
 2. AD-52: Visual canvas workflow builder
 3. AD-53: Node configuration panel
+4. AD-54: Save and publish workflows
 
 ## Run it
 

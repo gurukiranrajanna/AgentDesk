@@ -185,6 +185,7 @@ export const api = {
     update: (id: number, body: Partial<Pick<T.Workflow, "name" | "description" | "definition">>) =>
       patch<T.Workflow>(`/api/workflows/${id}`, body),
     remove: (id: number) => del(`/api/workflows/${id}`),
+    publish: (id: number) => post<T.Workflow>(`/api/workflows/${id}/publish`),
   },
   flows: {
     list: (pid: number, includeUnavailable = false) =>
