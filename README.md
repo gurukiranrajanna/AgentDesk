@@ -21,7 +21,7 @@ After: AgentDesk runs a workflow's steps in order. Each step gets its text with 
 - **Failures:** a failed step stops the run with a message such as "Step 2 (outline) failed: ...", and later steps don't run. Missing or unknown inputs are refused before anything runs.
 - **Pausing:** a step can pause the run, and the run later carries on from that step without running the earlier ones again. Approval and webhook steps use this in AD-49.
 - **Code:** `app/workflows/engine.py`, `app/workflows/steps.py`, migration `0023_workflow_runs`.
-- **Tests:** `tests/test_workflow_runner.py` (18 tests).
+- **Tests:** `tests/test_workflow_runner.py` (17 tests).
 
 ## Built so far
 
