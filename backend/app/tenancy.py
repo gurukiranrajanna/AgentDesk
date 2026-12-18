@@ -106,6 +106,15 @@ def bind_to_run(db: Session, run_id: int) -> None:
         bind_to_message(db, message_id)
 
 
+def bind_to_workflow_run(db: Session, run_id: int) -> None:
+    """AD-49: background work on a workflow run sees only that run's workspace."""
+    ws = db.scalar(
+        select(Project.workspace_id).join(WorkflowRun, WorkflowRun.project_id == Project.id).where(WorkflowRun.id == run_id)
+    )
+    if ws is not None:
+        db.info[WORKSPACE_KEY] = ws
+
+
 def _scope(state: ORMExecuteState) -> None:
     ws = state.session.info.get(WORKSPACE_KEY)
     if ws is None or state.is_column_load or state.execution_options.get("unscoped"):

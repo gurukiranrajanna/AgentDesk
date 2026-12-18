@@ -4,24 +4,23 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-48-workflow-runner`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-49-step-types`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-48: workflow runner**
+**AD-49: step types: agent, webhook and approval**
 
-Before: a workflow could be saved but not run.
+Before: only agent steps could run; a workflow with a webhook or approval step failed at that step.
 
-After: AgentDesk runs a workflow's steps in order. Each step gets its text with the inputs and earlier outputs filled in, and its output is passed on to the steps after it. A three-step workflow runs end to end in the tests.
+After: all three step types run. An approval step pauses the run until the owner approves it, and nothing after it runs before then.
 
-- **Agent steps:** the named agent in the same project answers the step's text as one request. It sees its own instructions, the team rules and the project's memory, but not the chat. The call uses the project's key, counts toward the daily spend cap and records its tokens and cost.
-- **Run history:** each run keeps the definition and inputs it ran with, its status (`running`, `waiting`, `done`, `failed`) and its final output. Each step attempt keeps what it was given, what it gave back and any error.
-- **Failures:** a failed step stops the run with a message such as "Step 2 (outline) failed: ...", and later steps don't run. Missing or unknown inputs are refused before anything runs.
-- **Pausing:** a step can pause the run, and the run later carries on from that step without running the earlier ones again. Approval and webhook steps use this in AD-49.
-- **Code:** `app/workflows/engine.py`, `app/workflows/steps.py`, migration `0023_workflow_runs`.
-- **Tests:** `tests/test_workflow_runner.py` (17 tests).
+- **Webhook steps:** POST the step's body to an HTTPS address on the flow allowlist, with the flow secret header, the same rules as `@flow` webhooks. The reply's text is the step's output, with the secret taken out.
+- **Untrusted data:** when an agent step uses a webhook step's output, it gets it inside an untrusted-data block, so text from outside can't give the agent instructions.
+- **Approval steps:** ask the owner with an approval card in the project's chat. Approving carries the run on from the next step, and the step's output is `approved`. Rejecting stops the run there.
+- **Code:** `app/workflows/steps.py`, `app/workflows/engine.py` (`resume`), `app/routes/approvals.py`, migration `0024_workflow_step_approval`.
+- **Tests:** `tests/test_workflow_steps.py` (13 tests).
 
 ## Built so far
 
@@ -147,6 +146,7 @@ V2, sprint 3 (workflow engine):
 
 1. AD-47: Workflow definition model
 2. AD-48: Workflow runner with steps
+3. AD-49: Step types: agent, webhook and approval
 
 ## Run it
 

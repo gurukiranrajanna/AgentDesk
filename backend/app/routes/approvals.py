@@ -14,6 +14,7 @@ from app.models import Agent, Approval, Artifact, Message, Run
 from app.permissions import require
 from app.routes.projects import get_project
 from app.schemas import ApprovalDecision, ApprovalOut
+from app.workflows.steps import resume_after_approval, waiting_step
 
 router = APIRouter(tags=["approvals"], dependencies=[Depends(require_owner)])
 
@@ -100,6 +101,13 @@ def _flow_run(db: Session, approval: Approval) -> Run | None:
 
 def _respond(db: Session, approval: Approval, request: Request, background: BackgroundTasks) -> ApprovalDecision:
     _apply_to_artifact(db, approval)
+    step = waiting_step(db, approval)
+    if step is not None:
+        # AD-49: a workflow paused at an approval step carries on, or stops, once the owner decides.
+        background.add_task(resume_after_approval, request.app.state, step.id, approval.status == "approved")
+        return ApprovalDecision.model_validate(
+            {**ApprovalOut.model_validate(approval).model_dump(), "follow_up_message_id": None}
+        )
     flow_run = _flow_run(db, approval)
     if flow_run is not None:
         # AD-76: a paused flow runs only after approval; a rejection closes it without calling the webhook.

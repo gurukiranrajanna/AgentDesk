@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import untrusted
 from app.models import Project, WorkflowRun, WorkflowStepRun, utcnow
 from app.workflows.definition import MAX_TEXT, Definition, dump, load, render
 
@@ -116,6 +117,7 @@ class Engine:
         outputs = self.outputs(run)
         start = len(outputs)  # steps run in order, so the finished ones are the first ones
         previous = outputs[definition.steps[start - 1].id] if start else ""
+        kinds = {step.id: step.type for step in definition.steps}
         run.status = "running"
         self.db.commit()
 
@@ -124,7 +126,7 @@ class Engine:
             record = WorkflowStepRun(
                 run_id=run.id, position=position, step_id=step.id, step_type=step.type,
                 attempt=self._attempts(run, position) + 1, status="running",
-                input=render(step_text(step), inputs, outputs, previous), started_at=utcnow(),
+                input=self._render(step, position, definition, kinds, inputs, outputs, previous), started_at=utcnow(),
             )
             self.db.add(record)
             self.db.commit()
@@ -149,6 +151,35 @@ class Engine:
         run.finished_at = utcnow()
         self.db.commit()
         return run
+
+    def resume(self, record: WorkflowStepRun, approved: bool) -> WorkflowRun:
+        """AD-49: the owner decided on the approval a waiting step asked for. Approved carries the run on
+        from the next step; rejected stops it there."""
+        run = self.db.get(WorkflowRun, record.run_id)
+        if record.status != "waiting" or run.status != "waiting":
+            return run
+        if not approved:
+            return self._fail(run, record, record.position, record.step_id, "you rejected it, so the run stopped.")
+        record.status = "done"
+        record.output = "approved"
+        record.finished_at = utcnow()
+        self.db.commit()
+        return self.advance(run)
+
+    @staticmethod
+    def _render(step, position, definition, kinds, inputs, outputs, previous) -> str:
+        """Fill in a step's text. An agent sees a webhook step's output only as untrusted data (AD-76),
+        since it comes from outside AgentDesk."""
+        if step.type != "agent":
+            return render(step_text(step), inputs, outputs, previous)
+        shown = {
+            sid: untrusted.wrap(f"workflow step {sid}", out) if kinds.get(sid) == "webhook" else out
+            for sid, out in outputs.items()
+        }
+        before = definition.steps[position - 1] if position else None
+        if before is not None and before.type == "webhook":
+            previous = untrusted.wrap(f"workflow step {before.id}", previous)
+        return render(step_text(step), inputs, shown, previous)
 
     def outputs(self, run: WorkflowRun) -> dict[str, str]:
         """Each finished step's output by step id, from its latest successful attempt."""
