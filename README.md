@@ -4,32 +4,30 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-39-roles-permissions`, part of V2 sprint 1, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-38-workspace-isolation`, part of V2 sprint 1, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-39: owner, admin and member roles**
+**AD-38: every query is limited to your workspace, with checks that fail on any that isn't**
 
-Before: everyone in a workspace could do everything, including approving artifacts and editing agents.
+Before: projects were limited to your workspace, but agents, chat, tasks, artifacts, approvals and the rest could still be reached by id from another workspace, and an agent could be summoned from another workspace's project.
 
-After: what you can do depends on your role in the workspace. Members do the everyday work. Owners and admins also approve, edit agents and flows, and run the workspace. Only owners change roles. A member can't approve an artifact.
+After: everything a signed-in person reads or changes is limited to the workspace they're working in, and the isolation test suite proves it for every route. Agents working in the background only see their own workspace too.
 
-| Step | Member | Admin | Owner |
-|---|---|---|---|
-| Read projects, chat, tasks, artifacts, memory; create projects; ask for an artifact's sign-off | yes | yes | yes |
-| Approve or reject an approval | no | yes | yes |
-| Add, change or remove agents and flows | no | yes | yes |
-| Delete a project, change the spend cap and time zone | no | yes | yes |
-| Rename the workspace, invite people, remove members | no | yes | yes |
-| Change roles, remove an owner, run backups | no | no | yes |
-
-- **Where it lives:** `app/permissions.py` holds the table. Routes use `require("approve")` and the like, and a refusal says which role is needed and what yours is.
-- **New endpoints:** `PATCH /api/workspace/members/{user_id}` changes a role (owners only). `DELETE /api/workspace/members/{user_id}` removes someone, or lets you leave. A workspace always keeps at least one owner.
-- `GET /api/workspace` now lists what your role can do (`permissions`), so the web app can hide buttons you can't use.
-- A role change takes effect on the person's next request; nobody needs to sign in again.
-- **New tests** in `tests/test_roles.py`: a member can't approve an artifact, members can't change agents, flows, settings or invites but can chat and work on tasks, admins run the workspace but can't change roles, promotions and demotions take effect at once, the last owner can't leave or step down, and removing and leaving.
+- **How it works** (`app/tenancy.py`): signing in binds the database session to your workspace, and every database query in that session gets a filter for it, including lookups by id, related rows and bulk updates. A row in another workspace reads as missing, so routes answer 404 without checks of their own.
+- **Background work:** an agent run or flow binds its session to the workspace of the message or run it works on. Summoning `@other-project/agent` only finds projects in the same workspace.
+- **Every table is accounted for:** each one is either scoped or listed as install-wide with the reason (users, keys, workspaces, memberships, the install's settings and spend metering).
+- **Keys:** a project can only be pointed at one of your own keys. A project with no key of its own uses the default key of its workspace's first owner, never a key from another workspace.
+- **Install-wide steps:** the spend cap, time zone and backups cover every workspace, so only the account that set up AgentDesk can see or change them. (This replaces the owner-only backups and admin settings from AD-39.) Making the spend cap per workspace is a later change.
+- **The isolation suite** (`tests/test_isolation.py`):
+  - every table must be scoped or say why not;
+  - every route with an id in its path is called with another workspace's ids and must answer 404, with nothing changed;
+  - every list route is read from another workspace and must not show the first workspace's data;
+  - an agent can't be summoned across workspaces, and background work only sees its own workspace;
+  - route and chat code may not use raw SQL, which would skip the filter.
+  - Switching the filter off makes six of these tests fail, so the suite catches a regression.
 
 ## Built so far
 
@@ -132,6 +130,7 @@ V2, sprint 1 (users and workspaces):
 3. AD-36: Projects belong to a workspace, with email invites
 4. AD-37: Multi-user sign-up and login
 5. AD-39: Owner, admin and member roles
+6. AD-38: Workspace-scoped queries and isolation checks
 
 ## Run it
 

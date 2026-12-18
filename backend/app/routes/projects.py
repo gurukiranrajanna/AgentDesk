@@ -7,7 +7,7 @@ from app import tenancy
 from app.auth import require_owner
 from app.deps import get_db
 from app.errors import not_found
-from app.models import LlmKey, Project
+from app.models import LlmKey, Project, User
 from app.permissions import require
 from app.schemas import ProjectCreate, ProjectOut, ProjectUpdate
 
@@ -43,12 +43,14 @@ def read_project(project_id: int, db: Session = Depends(get_db)):
 
 
 @router.patch("/{project_id}", response_model=ProjectOut)
-def update_project(project_id: int, body: ProjectUpdate, db: Session = Depends(get_db)):
+def update_project(project_id: int, body: ProjectUpdate, db: Session = Depends(get_db), user: User = Depends(require_owner)):
     project = get_project(db, project_id)
     changes = body.model_dump(exclude_unset=True)
     if "llm_key_id" in changes:
         key_id = changes.pop("llm_key_id")
-        if key_id is not None and db.get(LlmKey, key_id) is None:
+        key = db.get(LlmKey, key_id) if key_id is not None else None
+        # AD-38: you can only point a project at one of your own keys.
+        if key_id is not None and (key is None or key.user_id != user.id):
             raise not_found("Key", key_id)
         project.llm_key_id = key_id
     for field, value in changes.items():
