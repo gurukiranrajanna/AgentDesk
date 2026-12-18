@@ -238,3 +238,49 @@ export interface ProjectSummary {
   model: string;
   key: { status: "set" | "missing"; last4: string | null; source: "project" | "default" | null };
 }
+
+/** An agent anywhere in the workspace, with the @ that reaches it from another project (AD-41). */
+export interface DirectoryAgent {
+  id: number;
+  name: string;
+  handle: string;
+  colour: string;
+  project_id: number;
+  project_name: string;
+  mention: string;
+}
+
+export type SummonOutcome = "ran" | "refused";
+
+/** One agent summoned across projects, run or refused (AD-44). */
+export interface Summon {
+  id: number;
+  created_at: string;
+  outcome: SummonOutcome;
+  reason: string;
+  source_project_id: number | null;
+  source_project_name: string;
+  target_project_id: number | null;
+  target_project_name: string;
+  agent_id: number | null;
+  agent_mention: string;
+  by_user: string | null;
+  by_agent: string;
+  message_id: number | null;
+  run_id: number | null;
+}
+
+/** A page of the workspace summon log, newest first (AD-118). */
+export interface SummonPage {
+  items: Summon[];
+  next_before_id: number | null;
+  timezone: string;
+}
+
+export interface SummonFilters {
+  project_id?: number;
+  agent_id?: number;
+  outcome?: SummonOutcome;
+  from?: string;
+  to?: string;
+}

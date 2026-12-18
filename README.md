@@ -4,28 +4,23 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-118-summon-log-query`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-111-audit-page`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-118: summon log query API**
+**AD-111: audit log page**
 
-Before: the summon log could only be read one project at a time.
+Before: the summon log could only be read through the API.
 
-After: the whole workspace's summon log can be read in one place and narrowed down, for the audit page.
+After: an Audit log page, linked from the left rail, shows who summoned which agent, from which project into which, and when.
 
-```
-GET /api/audit/summons?project_id=&agent_id=&outcome=ran|refused&from=YYYY-MM-DD&to=YYYY-MM-DD&limit=50&before_id=
-```
-
-- **Project:** summons that project made or received.
-- **Agent:** summons of that agent, and handoffs it made to other projects.
-- **Dates:** `from` and `to` are whole days, `to` included, read in the owner's time zone from Settings. The response says which time zone it used.
-- **Order and paging:** newest first. When there are more, `next_before_id` is the `before_id` for the next page.
-- **Errors:** an unknown or other workspace's project or agent is 404; a `from` after `to` is 422.
-- **Tests:** `tests/test_summon_log_query.py` (14 tests).
+- **Each entry:** "sam@example.com summoned @legal/counsel from Legal into Shop", with Ran or Refused, the time, and the reason for a refusal. A handoff reads "@pm (for sam@example.com) summoned …".
+- **Filters:** project, agent (grouped by project), outcome, and a From and To day. A To day before the From day is caught on the page.
+- **Times:** shown in the owner's time zone from Settings, and the page says which.
+- **Paging:** newest first, with a "Show older" button.
+- **Tests:** `frontend/src/pages/AuditPage.test.tsx` (10 tests).
 
 ## Built so far
 
@@ -144,6 +139,7 @@ V2, sprint 2 (cross-project mentions):
 4. AD-44: Cross-project summon log
 5. AD-45: Delegation tests across projects
 6. AD-118: Summon log query API
+7. AD-111: Audit log page
 
 ## Run it
 

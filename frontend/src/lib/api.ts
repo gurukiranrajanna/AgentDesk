@@ -107,6 +107,13 @@ export const api = {
     remove: (pid: number) => del(p(pid)),
     summary: (pid: number) => get<T.ProjectSummary>(`${p(pid)}/summary`),
   },
+  directory: {
+    agents: (q = "", limit = 200) => get<T.DirectoryAgent[]>(`/api/agents${query({ q: q || undefined, limit })}`),
+  },
+  audit: {
+    summons: (filters: T.SummonFilters, beforeId?: number | null) =>
+      get<T.SummonPage>(`/api/audit/summons${query({ ...filters, before_id: beforeId })}`),
+  },
   agents: {
     list: (pid: number) => get<T.Agent[]>(`${p(pid)}/agents`),
     create: (pid: number, body: Pick<T.Agent, "name" | "handle" | "colour" | "system_prompt">) =>
