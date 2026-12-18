@@ -4,25 +4,24 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-149-backup-object-storage`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-66-hardening-load-test`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-149: Postgres backups to object storage**
+**AD-66: load test and security review**
 
-Before: backups only worked on SQLite. On Postgres, `POST /api/backups` answered 409, so a hosted AgentDesk had no backups of its own.
+Before: nobody had checked how the chat holds up when many people send at once. With 80 people sending, the server ran out of database connections and answered 321 requests with errors. SQLite writes also failed with "database is locked", and on a hosted https server the session cookies weren't marked Secure.
 
-After: on Postgres, each backup is a `pg_dump` file uploaded to an S3-compatible bucket (AWS S3, Cloudflare R2, Backblaze B2, MinIO). The same `AGENTDESK_BACKUP_KEEP` days are kept, and older ones are deleted from the bucket.
+After: the target load (20 people sending 10 messages each) and a heavier one (80 people at once) run with no errors on SQLite and Postgres, and there's a security checklist for a hosted AgentDesk.
 
-- **Turning it on:** set `AGENTDESK_BACKUP_S3_BUCKET`, and for anything but AWS S3 also `AGENTDESK_BACKUP_S3_ENDPOINT_URL` and `AGENTDESK_BACKUP_S3_REGION`. Give an access key in `AGENTDESK_BACKUP_S3_ACCESS_KEY_ID` and `AGENTDESK_BACKUP_S3_SECRET_ACCESS_KEY`, or leave both empty to use the host's own credentials. The server needs `pg_dump` installed. See `backend/.env.example`.
-- **Taking backups:** `POST /api/backups` and the scheduled endpoint from AD-148 both write the day's dump to the bucket, named `agentdesk-YYYY-MM-DD.dump` under `AGENTDESK_BACKUP_S3_PREFIX`. `GET /api/backups` lists what's in the bucket.
-- **Restoring:** `python -m app.restore_backup --list` shows the backups, and `python -m app.restore_backup agentdesk-2026-12-18.dump --into <postgres URL> --yes` loads one, replacing that database's tables. Restore into a new, empty database first to check it.
-- **Safety:** the database password reaches `pg_dump` through its environment, never the command line. A bucket error comes back as one plain message with its error code, never the keys.
-- **On SQLite:** nothing changes. Backups still go to `AGENTDESK_BACKUP_DIR`.
-- **Code:** `backend/app/backup_store.py`, `backend/app/restore_backup.py`, and the `AGENTDESK_BACKUP_S3_` settings in `backend/app/config.py`.
-- **Tests:** `backend/tests/test_backup_store.py` ("a backup restores into a fresh database" dumps a real Postgres database, stores it, and restores it into an empty one with the same rows; "only the newest days are kept"; "a bucket error is one plain message"; and more).
+- **Load test:** `backend/scripts/load_test.py` signs in, makes one project per sender, sends messages that mention an agent, follows each reply's live stream and checks that every message got exactly one reply. Start the server with `AGENTDESK_RUNNER=stub` so no LLM is called. It exits with an error if any request failed or the slowest 5% of replies took more than 5 seconds.
+- **What broke, and the fixes:** each open live stream kept a database connection until it closed; it now gives it back straight away. Streams wait without holding a server thread. At most `AGENTDESK_CHAT_WORKERS` (8) messages are answered at once and the rest wait their turn. The pool size is now a setting (`AGENTDESK_DB_POOL_SIZE`, `AGENTDESK_DB_MAX_OVERFLOW`). SQLite uses write-ahead logging and waits up to 30 seconds for a lock.
+- **Measured:** 20 x 10 messages, median reply 0.8s on SQLite and 1.2s on Postgres. 80 people at once, median 4.1s and 3.6s, no errors. The same 80-person load on the code before this branch gave 321 errors.
+- **https host:** requests that come in through an https `AGENTDESK_PUBLIC_URL` get Secure cookies and `Strict-Transport-Security`. The same server reached at localhost (a laptop with a tunnel for Slack) keeps plain cookies, so signing in there still works.
+- **Security checklist:** `docs/security-checklist.md` lists every control, where it lives and whether a test guards it, plus what the person hosting it has to do. `backend/scripts/check_security_tests.py` now also checks the V2 controls (workspace isolation, roles, invites, Slack signatures and install links, the backup secret, Secure cookies and HSTS), and two older checks that had stopped matching the code (owner sign-in, the Host header) work again. All 25 controls are guarded.
+- **Tests:** `backend/tests/test_load.py` (12 senders against a real server with a deliberately small pool; open streams leave room for other requests; chat work is capped) and `backend/tests/test_https_cookies.py`.
 
 ## Built so far
 
@@ -178,6 +177,7 @@ V2, sprint 6 (Mobile and launch):
 1. AD-64: the chat and approvals screens fit a phone screen.
 2. AD-148: a hosted server's scheduled job takes the nightly backup through a protected endpoint.
 3. AD-149: on Postgres, backups are pg_dump files in an S3-compatible bucket, with a restore command.
+4. AD-66: a load test for the chat router, fixes for what broke under load, and a security checklist.
 
 ## Run it
 

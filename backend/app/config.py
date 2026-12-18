@@ -5,6 +5,7 @@ never print in logs, reprs or tracebacks.
 """
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -40,6 +41,12 @@ class Settings(BaseSettings):
     llm_max_retries: int = 2
     # Agent runs allowed per owner message, handoffs included (AD-9).
     max_steps_per_message: int = 12
+    # AD-66: owner messages answered at the same time. More wait their turn, so a burst of messages can't use up
+    # the database connections that page loads need. Keep it below db_pool_size.
+    chat_workers: int = Field(default=8, ge=1, le=64)
+    # AD-66: database connections kept open, and how many more may open under load.
+    db_pool_size: int = Field(default=15, ge=1, le=200)
+    db_max_overflow: int = Field(default=15, ge=0, le=200)
     # Starting values for the owner's settings; the settings API overrides them (AD-94).
     daily_spend_cap_usd: float | None = 5.0
     owner_timezone: str = "UTC"
@@ -94,6 +101,18 @@ def check_required_secrets(settings: Settings) -> None:
             "AgentDesk cannot start: AGENTDESK_BACKUP_CRON_SECRET must be at least 32 characters. "
             "See backend/.env.example for how to generate one."
         )
+
+
+def served_over_https(settings: Settings, host: str | None) -> bool:
+    """AD-66: whether this request came in through the https public address.
+
+    Those get Secure cookies and HSTS. The same server reached at localhost (a laptop with a tunnel for Slack)
+    is plain http, where Secure cookies would never come back.
+    """
+    url = settings.public_url.strip()
+    if not url.lower().startswith("https://"):
+        return False
+    return bool(host) and (urlsplit(url).hostname or "").lower() == host.lower()
 
 
 def backup_cron_secret(settings: Settings) -> str:

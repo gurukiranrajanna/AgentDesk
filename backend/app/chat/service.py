@@ -539,6 +539,9 @@ def resume_flow(state, run_id: int) -> None:
 def dispatch(state, message_id: int) -> None:
     """Background entry point: a fresh session per posted message."""
     stream = state.streams.open(message_id)
+    slots = getattr(state, "chat_slots", None)  # AD-66: at most chat_workers messages answered at once
+    if slots is not None:
+        slots.acquire()
     try:
         with state.db.SessionLocal() as db:
             tenancy.bind_to_message(db, message_id)  # AD-38: agents only see their own workspace
@@ -551,4 +554,6 @@ def dispatch(state, message_id: int) -> None:
         if in_slack:
             slack_sync.after_dispatch(state, message_id)
     finally:
+        if slots is not None:
+            slots.release()
         stream.close()

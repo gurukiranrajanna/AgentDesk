@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app import audit, sessions
 from app.auth import current_session, require_signed_in
+from app.config import served_over_https
 from app.csrf import CSRF_COOKIE
 from app.deps import get_db
 from app.errors import ApiError
@@ -22,18 +23,21 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 def write_session(request: Request, response: Response, data: sessions.SessionData) -> None:
     secret = request.app.state.settings.session_secret.get_secret_value()
+    # AD-66: on an https host the browser only sends the cookies back over https. Locally it's plain http.
+    secure = served_over_https(request.app.state.settings, request.url.hostname)
     response.set_cookie(
         sessions.COOKIE_NAME,
         sessions.encode(secret, data),
         max_age=sessions.MAX_AGE_SECONDS,
         httponly=True,
         samesite="strict",
-        secure=False,  # V1 is plain http on 127.0.0.1
+        secure=secure,
         path="/",
     )
     # Readable by the web app so it can echo the token in X-CSRF-Token (AD-81).
     response.set_cookie(
-        CSRF_COOKIE, data.csrf, max_age=sessions.MAX_AGE_SECONDS, httponly=False, samesite="strict", path="/"
+        CSRF_COOKIE, data.csrf, max_age=sessions.MAX_AGE_SECONDS, httponly=False, samesite="strict", secure=secure,
+        path="/",
     )
 
 

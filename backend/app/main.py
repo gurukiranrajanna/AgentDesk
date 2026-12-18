@@ -1,4 +1,5 @@
 """FastAPI application factory."""
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -50,7 +51,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     slack_sync.install()  # AD-58: replies to a Slack thread's message join that thread
     app = FastAPI(title="AgentDesk", version="0.1.0", lifespan=_lifespan)
     app.state.settings = settings
-    app.state.db = Database(settings.database_url)
+    app.state.db = Database(settings.database_url, settings.db_pool_size, settings.db_max_overflow)
+    app.state.chat_slots = threading.BoundedSemaphore(settings.chat_workers)  # AD-66
+    app.state.chat_limiter = None  # AD-66: made on first use, inside the event loop
     app.state.cipher = KeyCipher(settings.master_key.get_secret_value())
     app.state.login_limiter = LoginLimiter()
     app.state.runner_factory = make_runner_factory(settings)  # AD-17/AD-18

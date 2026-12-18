@@ -1,6 +1,8 @@
 """Security headers and content security policy for the web UI and API (AD-84)."""
 from fastapi import FastAPI, Request
 
+from app.config import served_over_https
+
 CSP = "; ".join(
     [
         "default-src 'self'",
@@ -26,6 +28,9 @@ HEADERS = {
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 }
 
+# AD-66: on an https host, browsers keep to https for a year once they've seen this.
+HSTS = "max-age=31536000; includeSubDomains"
+
 # FastAPI's interactive API docs load their scripts from a CDN.
 DOCS_PATHS = ("/docs", "/redoc")
 
@@ -38,4 +43,6 @@ def install(app: FastAPI) -> None:
             if name == "Content-Security-Policy" and request.url.path.startswith(DOCS_PATHS):
                 continue
             response.headers.setdefault(name, value)
+        if served_over_https(request.app.state.settings, request.url.hostname):
+            response.headers.setdefault("Strict-Transport-Security", HSTS)
         return response
