@@ -487,5 +487,19 @@ class InvitePreview(BaseModel):
     status: Literal["valid", "expired", "accepted", "revoked"]
 
 
+class InviteOut(Out):
+    """An invite as the workspace's owners and admins see it (AD-116). The token is never shown again."""
+
+    id: int
+    email: str
+    role: InviteRole
+    status: Literal["valid", "expired", "accepted", "revoked"]
+    created_at: datetime
+    expires_at: datetime
+    invited_by: str | None = None
+    accepted_at: datetime | None = None
+    revoked_at: datetime | None = None
+
+
 class InviteAccept(In):
     token: str = Field(min_length=10, max_length=200)

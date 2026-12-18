@@ -4,30 +4,23 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-38-workspace-isolation`, part of V2 sprint 1, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-116-invite-api`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-38: every query is limited to your workspace, with checks that fail on any that isn't**
+**AD-116: list and revoke workspace invites**
 
-Before: projects were limited to your workspace, but agents, chat, tasks, artifacts, approvals and the rest could still be reached by id from another workspace, and an agent could be summoned from another workspace's project.
+Before: an owner or admin could send an invite, but couldn't see the invites already sent or stop one before it was used.
 
-After: everything a signed-in person reads or changes is limited to the workspace they're working in, and the isolation test suite proves it for every route. Agents working in the background only see their own workspace too.
+After: owners and admins can list the workspace's invites with their status, and revoke one that's still open, so its link stops working.
 
-- **How it works** (`app/tenancy.py`): signing in binds the database session to your workspace, and every database query in that session gets a filter for it, including lookups by id, related rows and bulk updates. A row in another workspace reads as missing, so routes answer 404 without checks of their own.
-- **Background work:** an agent run or flow binds its session to the workspace of the message or run it works on. Summoning `@other-project/agent` only finds projects in the same workspace.
-- **Every table is accounted for:** each one is either scoped or listed as install-wide with the reason (users, keys, workspaces, memberships, the install's settings and spend metering).
-- **Keys:** a project can only be pointed at one of your own keys. A project with no key of its own uses the default key of its workspace's first owner, never a key from another workspace.
-- **Install-wide steps:** the spend cap, time zone and backups cover every workspace, so only the account that set up AgentDesk can see or change them. (This replaces the owner-only backups and admin settings from AD-39.) Making the spend cap per workspace is a later change.
-- **The isolation suite** (`tests/test_isolation.py`):
-  - every table must be scoped or say why not;
-  - every route with an id in its path is called with another workspace's ids and must answer 404, with nothing changed;
-  - every list route is read from another workspace and must not show the first workspace's data;
-  - an agent can't be summoned across workspaces, and background work only sees its own workspace;
-  - route and chat code may not use raw SQL, which would skip the filter.
-  - Switching the filter off makes six of these tests fail, so the suite catches a regression.
+- **List:** `GET /api/workspace/invites` returns the invites newest first, with who sent each one and its status: `valid`, `expired`, `accepted` or `revoked`. Add `?status=valid` (or another status) to see only those. The token is never shown again after the invite is created.
+- **Revoke:** `DELETE /api/workspace/invites/{id}` revokes an open or expired invite. Revoking twice is harmless. An accepted invite can't be revoked: remove the member instead.
+- **Accepting:** a revoked invite can't be accepted, and an accepted one adds the person to the workspace, as before.
+- **Who can:** owners and admins. Members get a 403. Invites from another workspace answer 404, and the isolation suite now checks the new routes too.
+- **Tests:** `tests/test_invite_api.py`, plus an invite in the isolation suite's workspace A.
 
 ## Built so far
 
@@ -131,6 +124,10 @@ V2, sprint 1 (users and workspaces):
 4. AD-37: Multi-user sign-up and login
 5. AD-39: Owner, admin and member roles
 6. AD-38: Workspace-scoped queries and isolation checks
+
+V2, workspace follow-ups:
+
+1. AD-116: List and revoke workspace invites
 
 ## Run it
 

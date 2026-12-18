@@ -1,8 +1,11 @@
 """Workspaces and invites (AD-36): list and switch workspaces, see members, invite people and accept an invite.
 
 AD-39: owners and admins manage the workspace; only owners change roles. A workspace always keeps an owner.
+AD-116: owners and admins can list the workspace's invites and revoke one that is still open.
 """
-from fastapi import APIRouter, Depends, Request, Response
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -10,13 +13,14 @@ from app import permissions
 from app.auth import Membership, current_membership, require_signed_in
 from app.deps import get_db
 from app.errors import conflict, not_found
-from app.models import User, Workspace, WorkspaceMember
+from app.models import User, Workspace, WorkspaceInvite, WorkspaceMember, utcnow
 from app.routes.auth import switch_workspace
 from app.schemas import (
     CurrentWorkspace,
     InviteAccept,
     InviteCreate,
     InviteCreated,
+    InviteOut,
     InvitePreview,
     MemberOut,
     MemberUpdate,
@@ -104,6 +108,50 @@ def invite(body: InviteCreate, db: Session = Depends(get_db), m: Membership = De
     made, token = new_invite(db, m.workspace_id, body.email, body.role, m.user.id)
     db.commit()
     return InviteCreated(id=made.id, email=made.email, role=made.role, expires_at=made.expires_at, token=token)
+
+
+def _invite_out(db: Session, row: WorkspaceInvite) -> InviteOut:
+    by = db.get(User, row.invited_by_user_id) if row.invited_by_user_id is not None else None
+    return InviteOut(
+        id=row.id, email=row.email, role=row.role, status=invite_status(row),
+        created_at=row.created_at, expires_at=row.expires_at, invited_by=by.email if by else None,
+        accepted_at=row.accepted_at, revoked_at=row.revoked_at,
+    )
+
+
+InviteFilter = Literal["all", "valid", "expired", "accepted", "revoked"]
+
+
+@router.get("/api/workspace/invites", response_model=list[InviteOut])
+def list_invites(
+    status: InviteFilter = Query("all", description="Only invites in this state. 'valid' means open and not expired."),
+    db: Session = Depends(get_db), m: Membership = Depends(current_membership),
+):
+    """The workspace's invites, newest first."""
+    permissions.check(m, "manage_workspace")
+    rows = db.scalars(
+        select(WorkspaceInvite)
+        .where(WorkspaceInvite.workspace_id == m.workspace_id)
+        .order_by(WorkspaceInvite.created_at.desc(), WorkspaceInvite.id.desc())
+    ).all()
+    out = [_invite_out(db, r) for r in rows]
+    return out if status == "all" else [i for i in out if i.status == status]
+
+
+@router.delete("/api/workspace/invites/{invite_id}", response_model=InviteOut)
+def revoke_invite(invite_id: int, db: Session = Depends(get_db), m: Membership = Depends(current_membership)):
+    """Revoke an open invite, so its link stops working. An accepted invite can't be revoked: remove the member instead."""
+    permissions.check(m, "manage_workspace")
+    row = db.get(WorkspaceInvite, invite_id)
+    if row is None or row.workspace_id != m.workspace_id:
+        raise not_found("Invite", f"with id {invite_id}")
+    status = invite_status(row)
+    if status == "accepted":
+        raise conflict("This invite was already accepted. Remove the member instead.")
+    if row.revoked_at is None:
+        row.revoked_at = utcnow()
+        db.commit()
+    return _invite_out(db, row)
 
 
 @router.get("/api/invites/{token}", response_model=InvitePreview)

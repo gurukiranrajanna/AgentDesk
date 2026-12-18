@@ -60,6 +60,7 @@ def alice_world(app, owner_client):
     fact = c.post(f"/api/projects/{pid}/memory", json={"content": f"{SECRET} fact"}).json()
     msg = c.post(f"/api/projects/{pid}/messages", json={"content": f"@ceo {SECRET} hello"}).json()
     run = c.get(f"/api/projects/{pid}/runs").json()[0]
+    invite = c.post("/api/workspace/invites", json={"email": "friend@example.com"}).json()
     with app.state.db.SessionLocal() as s:
         alice = s.scalars(select(User).order_by(User.id)).first()
         key = LlmKey(user_id=alice.id, encrypted_key="enc", last4="aaaa", is_default=True)
@@ -70,6 +71,7 @@ def alice_world(app, owner_client):
         "project_id": pid, "agent_id": agent["id"], "flow_id": flow["id"], "task_id": task["id"],
         "artifact_id": art["id"], "number": 1, "approval_id": approval, "fact_id": fact["id"],
         "message_id": msg["id"], "run_id": run["id"], "key_id": key_id, "user_id": alice_id,
+        "invite_id": invite["id"],
         "workspace_id": c.get("/api/workspace").json()["id"], "template": None,
     }
 
@@ -136,6 +138,7 @@ def test_nothing_in_workspace_a_changed(app, alice_world, bob, owner_client):
     approvals = owner_client.get(f"/api/projects/{pid}/approvals").json()
     assert [a["status"] for a in approvals] == ["pending"]
     assert [m["email"] for m in owner_client.get("/api/workspace").json()["members"]] == ["owner@example.com"]
+    assert [i["status"] for i in owner_client.get("/api/workspace/invites").json()] == ["valid"]
 
 
 def test_install_wide_steps_need_the_install_admin(app, alice_world, bob, owner_client):
