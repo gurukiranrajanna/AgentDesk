@@ -2,7 +2,9 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator
+
+from app.chat.mentions import project_slug
 
 
 class In(BaseModel):
@@ -63,6 +65,12 @@ class ProjectOut(Out):
     llm_key_id: int | None
     created_at: datetime
 
+    @computed_field
+    @property
+    def slug(self) -> str:
+        """How other projects mention this one: @slug/agent (AD-41)."""
+        return project_slug(self.name)
+
 
 HANDLE_PATTERN = r"^[a-z][a-z0-9_-]{0,31}$"
 COLOUR_PATTERN = r"^#[0-9A-Fa-f]{6}$"
@@ -110,6 +118,18 @@ class AgentOut(Out):
     colour: str
     system_prompt: str
     created_at: datetime
+
+
+class DirectoryAgent(BaseModel):
+    """An agent anywhere in the workspace, with how to mention it from another project (AD-41)."""
+
+    id: int
+    name: str
+    handle: str
+    colour: str
+    project_id: int
+    project_name: str
+    mention: str  # @project-slug/handle
 
 
 PROVIDERS = ("anthropic",)

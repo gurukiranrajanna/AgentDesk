@@ -18,6 +18,7 @@ from app.routes import (
     artifacts,
     auth,
     backups,
+    directory,
     flows,
     health,
     keys,
@@ -55,6 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(projects.router)
     app.include_router(agents.router)
+    app.include_router(directory.router)
     app.include_router(keys.router)
     app.include_router(messages.router)
     app.include_router(runs.router)

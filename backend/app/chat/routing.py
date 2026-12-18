@@ -1,4 +1,8 @@
-"""Route parsed mentions to agents or flows (AD-8). Unknown targets are kept so they get a reply (AD-10)."""
+"""Route parsed mentions to agents or flows (AD-8). Unknown targets are kept so they get a reply (AD-10).
+
+@project/agent resolves across every project in the workspace (AD-41). The session is bound to one workspace
+(app/tenancy.py), so another workspace's projects are never candidates.
+"""
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -42,9 +46,16 @@ def _resolve(db: Session, project: Project, mention: Mention) -> Target:
         if agent is None:
             return UnknownTarget(mention, f"No agent in this project is called {mention.text}.")
         return AgentTarget(mention, agent)
-    target_project = _project_by_slug(db, mention.project)
-    if target_project is None:
-        return UnknownTarget(mention, f"No project is called {mention.project}.")
+    matches = projects_by_slug(db, mention.project)
+    if not matches:
+        return UnknownTarget(mention, f"No project in this workspace is called {mention.project}.")
+    if len(matches) > 1 and project not in matches:
+        names = " and ".join(f'"{p.name}"' for p in matches)
+        return UnknownTarget(
+            mention, f"{mention.text} could mean {names}. Rename one of those projects so the name is clear."
+        )
+    # Your own project wins a tie: @website/cto from inside Website is its own CTO.
+    target_project = project if project in matches else matches[0]
     agent = _agent(db, target_project.id, mention.name)
     if agent is None:
         return UnknownTarget(mention, f"No agent in {target_project.name} is called @{mention.name}.")
@@ -55,8 +66,6 @@ def _agent(db: Session, project_id: int, handle: str) -> Agent | None:
     return db.scalar(select(Agent).where(Agent.project_id == project_id, Agent.handle == handle))
 
 
-def _project_by_slug(db: Session, slug: str | None) -> Project | None:
-    for p in db.scalars(select(Project).order_by(Project.id)):
-        if project_slug(p.name) == slug:
-            return p
-    return None
+def projects_by_slug(db: Session, slug: str | None) -> list[Project]:
+    """The workspace's projects whose name makes this slug. Two projects can share one ("Shop" and "shop!")."""
+    return [p for p in db.scalars(select(Project).order_by(Project.id)) if project_slug(p.name) == slug]
