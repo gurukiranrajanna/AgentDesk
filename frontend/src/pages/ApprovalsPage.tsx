@@ -71,7 +71,13 @@ function ApprovalRow({ approval, projectName }: { approval: Approval; projectNam
           {projectName ?? `Project ${approval.project_id}`}
         </Link>
         <time dateTime={approval.created_at}>{formatTime(approval.created_at)}</time>
-        {approval.decided_at && <span>decided {formatTime(approval.decided_at)}</span>}
+        {approval.decided_at && (
+          <span>
+            decided {formatTime(approval.decided_at)}
+            {approval.decided_by_email && ` by ${approval.decided_by_email}`}
+            {approval.decided_via === "slack" && " in Slack"}
+          </span>
+        )}
       </div>
       <p className="text-sm">{approval.description}</p>
       <div className="flex flex-wrap items-center gap-2">

@@ -306,6 +306,14 @@ class Approval(Base):
     artifact_id: Mapped[int | None] = mapped_column(ForeignKey("artifacts.id", ondelete="CASCADE"), default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     decided_at: Mapped[datetime | None] = mapped_column(default=None)
+    # AD-59: who decided, and where: "web" or "slack". Older decisions have neither.
+    decided_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
+    decided_via: Mapped[str | None] = mapped_column(String(10), default=None)
+    decided_by: Mapped["User | None"] = relationship(lazy="joined")
+
+    @property
+    def decided_by_email(self) -> str | None:
+        return self.decided_by.email if self.decided_by else None
 
 
 class Flow(Base):

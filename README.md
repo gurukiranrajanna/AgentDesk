@@ -4,25 +4,25 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-58-slack-routing`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-59-slack-approvals`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-58: Slack messages to the same router as the web chat**
+**AD-59: Approval buttons in Slack**
 
-Before: Slack could be connected, but nothing said in Slack reached the agents.
+Before: an approval asked for in a Slack thread could only be decided on the web.
 
-After: mention @AgentDesk and an agent in a Slack channel linked to a project, like `@AgentDesk @ceo what's next?`, and the message goes into that project's chat as yours. The agents answer exactly as they do on the web, and their replies come back in a thread under your message.
+After: an approval card in a Slack thread has Approve and Reject buttons. A press decides the request with the same rules as the web, and the approval log records who decided and that it was in Slack.
 
-- **Linking channels:** an owner or admin picks a Slack channel for each project on Settings > Connections. AgentDesk joins a public channel by itself. A private channel needs `/invite @AgentDesk` in Slack, and the page says so. A channel belongs to one project at a time.
-- **Who is speaking:** AgentDesk matches the Slack user to a member of the workspace by the email on their Slack profile, so their role and the summon rules (AD-39, AD-42) apply as on the web. Someone it can't match, a channel that isn't linked, or a mention with no agent gets a note only they can see.
-- **Replies:** each agent posts under its own name in the thread. Messages that came from Slack are never posted back, events Slack resends are handled once, and other bots never start work.
-- **Safety:** every request from Slack must carry a valid signature made with the signing secret and be under five minutes old. If Slack refuses the token, the connection shows Needs reconnecting and stops being used.
-- **Setting up the Slack app:** under Event Subscriptions, set the request URL to `<public url>/api/slack/events` and subscribe the bot to `app_mention`. Reinstall the app if it was connected before this change, so it gets the `channels:join` scope.
-- **Code:** `backend/app/slack/events.py` (mentions in), `sync.py` (replies out), `text.py` (Slack text to Markdown and back), `verify.py` (signatures), new routes in `backend/app/routes/slack.py`, the `slack_channels` and `slack_threads` tables (migration 0027), and the Channels table on `frontend/src/pages/ConnectionsPage.tsx`.
-- **Tests:** `backend/tests/test_slack_routing.py`, including "an @ceo message in Slack gets the same reply as on the web", against a fake Slack; `frontend/src/pages/ConnectionsPage.test.tsx`.
+- **Buttons:** when an agent writes "Approval needed:" while answering a Slack thread, the card posted to the thread has Approve and Reject. After a decision, on the web or in Slack, the card loses its buttons and says, for example, "Approved by owner in Slack".
+- **Same rules as the web:** the person who pressed is matched to a member by email, only roles allowed to approve can decide (owners and admins), a request is decided once, and a late press only gets a note saying it was already decided. Everyone else gets a note only they can see.
+- **What happens next:** the same as on the web, through one shared module: an approved agent carries on and answers in the thread, an artifact is approved, a paused workflow or flow resumes, and a rejection stops it.
+- **Approval log:** each approval now keeps who decided and where (`web` or `slack`). The Approvals page shows it, like "decided ... by max@example.com in Slack".
+- **Setting up the Slack app:** under Interactivity & Shortcuts, turn interactivity on and set the request URL to `<public url>/api/slack/interactions`.
+- **Code:** `backend/app/decisions.py` (what follows a decision, shared by the web and Slack), `backend/app/slack/interactions.py`, card buttons in `backend/app/slack/sync.py`, `POST /api/slack/interactions`, and migration 0028 (`approvals.decided_by_user_id`, `decided_via`).
+- **Tests:** `backend/tests/test_slack_approvals.py`, including "approving in Slack is recorded and the agent carries on"; `frontend/src/pages/ApprovalsPage.test.tsx`.
 
 ## Built so far
 
@@ -168,6 +168,7 @@ V2, sprint 5 (Slack):
 
 1. AD-57: Slack app install and OAuth
 2. AD-58: Slack mentions go to the same router as the web chat, with replies in a thread.
+3. AD-59: approve or reject from Slack buttons, recorded in the approval log.
 
 ## Run it
 

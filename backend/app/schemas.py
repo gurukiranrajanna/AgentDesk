@@ -389,6 +389,8 @@ class ApprovalOut(Out):
     artifact_id: int | None
     created_at: datetime
     decided_at: datetime | None
+    decided_by_email: str | None = None  # AD-59
+    decided_via: str | None = None
 
 
 class ApprovalDecision(ApprovalOut):

@@ -6,7 +6,7 @@ shows the connection as active in settings.
 """
 import json
 import logging
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.responses import RedirectResponse, Response
@@ -23,6 +23,7 @@ from app.permissions import MANAGERS, can, require
 from app.routes.projects import get_project
 from app.schemas import SlackChannelChoice, SlackChannelOut, SlackInstallLink, SlackLinkOut, SlackStatus
 from app.slack import events as slack_events
+from app.slack import interactions as slack_interactions
 from app.slack import oauth, verify
 from app.slack.client import SlackClient, SlackError
 from app.slack.sync import mark_broken
@@ -189,6 +190,26 @@ async def slack_event(request: Request, background: BackgroundTasks):
         return {"challenge": str(payload.get("challenge", ""))}
     if payload.get("type") == "event_callback" and request.app.state.slack_seen.first_time(str(payload.get("event_id", ""))):
         background.add_task(slack_events.handle, request.app.state, payload)
+    return Response(status_code=200)
+
+
+@router.post("/api/slack/interactions", include_in_schema=False)
+async def slack_interaction(request: Request, background: BackgroundTasks):
+    """Slack's interactivity endpoint: a button pressed on an approval card (AD-59). Answered at once."""
+    settings = _settings(request)
+    if not slack_configured(settings):
+        raise ApiError(404, "not_found", "Slack isn't set up on this server.")
+    body = await request.body()
+    if not verify.is_from_slack(
+        settings.slack_signing_secret.get_secret_value(), request.headers.get("x-slack-request-timestamp", ""),
+        body, request.headers.get("x-slack-signature", ""),
+    ):
+        raise ApiError(401, "bad_signature", "This request isn't signed by Slack.")
+    try:
+        payload = json.loads(parse_qs(body.decode()).get("payload", [""])[0])
+    except ValueError:
+        raise ApiError(400, "bad_request", "Slack sent something that isn't a button press.") from None
+    background.add_task(slack_interactions.handle, request.app.state, payload)
     return Response(status_code=200)
 
 

@@ -206,6 +206,8 @@ export interface Approval {
   artifact_id: number | null;
   created_at: string;
   decided_at: string | null;
+  decided_by_email?: string | null; // AD-59
+  decided_via?: "web" | "slack" | null;
 }
 
 export interface FlowInput {
