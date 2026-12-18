@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     backup_dir: str = "./backups"
     backup_hour: int = Field(default=2, ge=0, le=23)  # owner's local time
     backup_keep: int = Field(default=14, ge=1, le=365)
+    # AD-37: who may make an account after the first one. "invite" needs a valid invite to their email;
+    # "open" lets anyone sign up and get a workspace of their own.
+    signup: Literal["invite", "open"] = "invite"
 
 
 def check_required_secrets(settings: Settings) -> None:

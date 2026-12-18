@@ -25,6 +25,14 @@ class OwnerSetup(In):
     password: str = Field(min_length=10, max_length=200)
 
 
+class SignUp(In):
+    """AD-37: make an account. With an invite token, you join that workspace; without one, you get your own."""
+
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=200)
+    invite_token: str | None = Field(default=None, min_length=1, max_length=200)
+
+
 class Me(Out):
     id: int
     email: str
@@ -33,6 +41,7 @@ class Me(Out):
 class AuthStatus(BaseModel):
     setup_needed: bool
     signed_in: bool
+    signup: Literal["invite", "open"] = "invite"
 
 
 class ProjectCreate(In):
@@ -445,11 +454,16 @@ class MemberOut(BaseModel):
     role: WorkspaceRole
 
 
+class MemberUpdate(In):
+    role: WorkspaceRole
+
+
 class CurrentWorkspace(BaseModel):
     id: int
     name: str
     role: WorkspaceRole
     members: list[MemberOut]
+    permissions: list[str] = []
 
 
 class InviteCreate(In):
