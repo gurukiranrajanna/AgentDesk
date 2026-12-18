@@ -4,23 +4,21 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-113-run-history`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-132-workflow-tests`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-113: workflow run history**
+**AD-132: tests for the V2 workflow engine and builder**
 
-Before: a workflow's past runs, and retrying a failed one, were only reachable through the API.
+Before: each workflow piece had its own tests, but nothing walked one workflow through the whole path.
 
-After: Run history in the builder lists every run of the workflow, newest first, from chat and from test runs. Pick a run to see its inputs, each step's last try with its output or error, and the final output. A failed step has a Retry from this step button.
+After: two journey tests follow a workflow from first draft to chat and back, on the server and in the browser.
 
-- **Retry:** it carries on from the failed step; the steps before keep their outputs. The view checks again every few seconds while the run is going, and shows the new try.
-- **Waiting runs:** a run waiting for an approval links to Approvals.
-- **Older runs:** Show older runs loads the next page.
-- **Code:** `frontend/src/pages/project/WorkflowRunsPage.tsx` (route `workflows/:workflowId/runs`) and `components/workflow/StepResults.tsx`, now shared with the test run panel. The run history and retry endpoints came in AD-50.
-- **Tests:** `WorkflowRunsPage.test.tsx` (4).
+- **Server (`backend/tests/test_workflow_journey.py`):** an empty draft can't publish; a drawn loop saves but can't publish; a test run stops at the approval; once published, chat runs it, waits for approval, reports the failed webhook, and a retry from the history posts it and reports back in chat. A second test checks chat keeps running the published version while a looped draft waits.
+- **Browser (`frontend/src/pages/project/WorkflowJourney.test.tsx`):** create a workflow from the list, add two steps, get flagged for an input that doesn't exist, add it, set the webhook, publish, and see it as published on the list.
+- **Where the rest is covered:** the model, runner, step types and retries (AD-47 to AD-51) in `backend/tests/test_workflow_*.py`; the API, publishing and the arrow checks (AD-117, AD-56) in `test_workflow_api.py`; the builder, test runs and run history (AD-52 to AD-56, AD-113) in `frontend/src/components/workflow/` and `frontend/src/pages/project/Workflow*.test.tsx`.
 
 ## Built so far
 
@@ -160,6 +158,7 @@ V2, sprint 4 (visual builder):
 5. AD-55: Test run from the builder
 6. AD-56: Builder validation
 7. AD-113: Workflow run history view
+8. AD-132: Tests for the V2 workflow engine and builder
 
 ## Run it
 
