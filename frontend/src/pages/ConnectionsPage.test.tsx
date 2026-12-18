@@ -293,3 +293,63 @@ describe("Slack notifications channel (AD-61)", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("Connections settings (AD-114)", () => {
+  it("shows Slack as active with its notify channel, and WhatsApp as not available yet", async () => {
+    fakeApi({
+      ...signedIn,
+      "GET /api/slack": slack({
+        connected: true,
+        status: "active",
+        team_name: "Acme",
+        notify_channel_id: "C0ALERTS",
+        notify_channel_name: "alerts",
+      }),
+      "GET /api/projects": [],
+      "GET /api/slack/channels": [
+        { id: "C0ALERTS", name: "alerts", is_private: false, project_id: null },
+        { id: "C0OPS", name: "ops", is_private: false, project_id: null },
+      ],
+      "PUT /api/slack/notify-channel": {
+        channel_id: "C0OPS",
+        channel_name: "ops",
+        bot_in_channel: true,
+      },
+    });
+    renderApp("/settings/connections");
+    const slackCard = await region();
+    expect(await slackCard.findByText("Active")).toBeInTheDocument();
+    const select = await slackCard.findByRole("combobox", {
+      name: "Slack channel for notifications",
+    });
+    await vi.waitFor(() => expect(select).toHaveValue("C0ALERTS"));
+    await userEvent.selectOptions(select, "C0OPS");
+    const whatsapp = within(screen.getByRole("region", { name: "WhatsApp" }));
+    expect(whatsapp.getByText("Not available yet")).toBeInTheDocument();
+  });
+
+  it("sums up the connections on the settings page", async () => {
+    fakeApi({
+      ...signedIn,
+      "GET /api/keys": [],
+      "GET /api/settings": {
+        daily_spend_cap_usd: null,
+        timezone: "Asia/Kolkata",
+        spend_today_usd: 0,
+      },
+      "GET /api/slack": slack({
+        connected: true,
+        status: "active",
+        team_name: "Acme",
+        notify_channel_id: "C0ALERTS",
+        notify_channel_name: "alerts",
+      }),
+    });
+    renderApp("/settings");
+    expect(
+      await screen.findByText(
+        "Slack: connected to Acme, notifications in #alerts.",
+      ),
+    ).toBeInTheDocument();
+  });
+});

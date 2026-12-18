@@ -70,6 +70,7 @@ export function ConnectionsPage() {
         </p>
       )}
       <SlackCard />
+      <WhatsAppCard />
     </div>
   );
 }
@@ -93,6 +94,26 @@ function SlackCard() {
             <NotifyChannel status={slack.data} />
           </>
         )}
+      </Card>
+    </section>
+  );
+}
+
+/** AD-114: WhatsApp's place on the page. It connects here once AD-62 is built. */
+function WhatsAppCard() {
+  return (
+    <section aria-labelledby="whatsapp-heading">
+      <Card className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="whatsapp-heading" className="font-semibold">
+            WhatsApp
+          </h2>
+          <Badge>Not available yet</Badge>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Talking to your agents from WhatsApp is coming. You'll connect it
+          here, like Slack.
+        </p>
       </Card>
     </section>
   );

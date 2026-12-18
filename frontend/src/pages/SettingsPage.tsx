@@ -17,7 +17,7 @@ export function SettingsPage() {
       <Card className="flex items-center justify-between gap-4">
         <div>
           <h2 className="font-semibold">Connections</h2>
-          <p className="text-sm text-muted-foreground">Connect Slack to talk to your agents there.</p>
+          <ConnectionsSummary />
         </div>
         <Link to="/settings/connections" className="text-sm font-medium text-primary hover:underline">
           Open connections
@@ -27,6 +27,19 @@ export function SettingsPage() {
       <SpendSection />
     </div>
   );
+}
+
+/** AD-114: how each connection stands, at a glance. */
+function ConnectionsSummary() {
+  const slack = useQuery({ queryKey: ["slack"], queryFn: api.slack.status });
+  const s = slack.data;
+  let text = "Connect Slack to talk to your agents there.";
+  if (s?.connected && s.status === "broken") text = "Slack needs reconnecting.";
+  else if (s?.connected) {
+    text = `Slack: connected to ${s.team_name || "your workspace"}`;
+    text += s.notify_channel_id ? `, notifications in #${s.notify_channel_name}.` : ".";
+  }
+  return <p className="text-sm text-muted-foreground">{text}</p>;
 }
 
 function KeysSection() {

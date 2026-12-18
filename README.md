@@ -4,25 +4,23 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-61-slack-notify`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-114-connections-settings`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-61: Slack notifications**
+**AD-114: Slack and WhatsApp connection settings**
 
-Before: a new approval or a finished workflow run only showed in AgentDesk, so nobody knew until they opened it.
+Before: the Connections page had Slack only, and the Settings page didn't say how Slack stood.
 
-After: pick a Slack channel for notifications, and AgentDesk posts there within a few seconds of each new approval and each finished workflow run.
+After: Settings > Connections shows each chat app and how it stands, and the Settings page sums it up.
 
-- **Picking the channel:** on Settings > Connections, under Slack > Notifications, an owner or admin picks a channel, changes it, or turns it off. AgentDesk joins a public channel by itself; for a private one the page says to type `/invite @AgentDesk` there. Members see which channel it is.
-- **Approvals:** each new approval is posted with Approve and Reject buttons, which work as in AD-59. Once decided, on the web or in Slack, the post loses its buttons and says who decided and where. An approval already asked in a linked Slack thread isn't posted twice.
-- **Workflow runs:** a finished run is posted with its result, or why it failed, and a link to its runs page. Test runs from the builder aren't posted.
-- **Once each:** each approval and run is posted once, and nothing from before the channel was picked is posted. If Slack stops accepting the token, Slack shows as needing a reconnect.
-- **Setting:** `AGENTDESK_SLACK_NOTIFY_SECONDS` (default 3) is how often AgentDesk looks for new things to post; 0 turns it off.
-- **Code:** `backend/app/slack/notify.py`, `PUT /api/slack/notify-channel`, the `slack_posts` table (migration 0029), and the Notifications picker in `frontend/src/pages/ConnectionsPage.tsx`.
-- **Tests:** `backend/tests/test_slack_notify.py` ("a new approval is posted once with buttons", "deciding updates the notify post", "finished workflow runs are posted but test runs are not", and more); the AD-61 tests in `frontend/src/pages/ConnectionsPage.test.tsx`.
+- **Slack:** shows Active (or Needs reconnecting), the workspace it's connected to, the channel linked to each project (AD-58) and the notifications channel (AD-61), which an owner or admin can change or turn off there.
+- **WhatsApp:** has its place on the page, marked "Not available yet". It connects there once WhatsApp support (AD-62) is built.
+- **Settings page:** the Connections card says, for example, "Slack: connected to Acme, notifications in #alerts."
+- **Code:** `frontend/src/pages/ConnectionsPage.tsx` and `frontend/src/pages/SettingsPage.tsx`.
+- **Tests:** the AD-114 tests in `frontend/src/pages/ConnectionsPage.test.tsx` ("shows Slack as active with its notify channel, and WhatsApp as not available yet", "sums up the connections on the settings page").
 
 ## Built so far
 
@@ -171,6 +169,7 @@ V2, sprint 5 (Slack):
 3. AD-59: approve or reject from Slack buttons, recorded in the approval log.
 4. AD-60: Slack threads and project chats stay in step, both ways.
 5. AD-61: new approvals and finished workflow runs are posted to a Slack channel you pick.
+6. AD-114: Settings > Connections shows each chat app and how it stands.
 
 ## Run it
 
