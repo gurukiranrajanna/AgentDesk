@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from app import audit, csrf, errors, headers, owner_settings, security_net, tenancy
 from app.backup import NightlyBackup
 from app.chat.events import StreamHub
-from app.config import Settings, check_required_secrets, get_settings, slack_configured
+from app.config import Settings, backup_cron_secret, check_required_secrets, get_settings, slack_configured
 from app.crypto import KeyCipher
 from app.db import Database
 from app.ratelimit import LoginLimiter
@@ -77,6 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(approvals.router)
     app.include_router(flows.router)
     app.include_router(backups.router)
+    app.include_router(backups.scheduled_router)
     app.include_router(summary.router)
     app.include_router(summons.router)
     app.include_router(workspaces.router)
@@ -95,7 +96,8 @@ def _owner_timezone(app: FastAPI) -> str:
 async def _lifespan(app: FastAPI):
     settings = app.state.settings
     nightly = None
-    if settings.backup_enabled and settings.database_url.startswith("sqlite"):  # AD-35
+    # AD-35; AD-148: with a cron secret, the host's scheduled job takes the backups instead.
+    if settings.backup_enabled and settings.database_url.startswith("sqlite") and not backup_cron_secret(settings):
         nightly = NightlyBackup(
             settings.database_url, Path(settings.backup_dir), settings.backup_keep, settings.backup_hour,
             timezone_of=lambda: _owner_timezone(app),

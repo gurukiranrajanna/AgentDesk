@@ -4,24 +4,25 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-64-mobile-layouts`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-148-backup-endpoint`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-64: phone-size layouts**
+**AD-148: backups from the host's scheduled job**
 
-Before: on a phone the rail, the project sidebar and the chat sat side by side, so the chat was squeezed and parts of the page scrolled sideways.
+Before: AgentDesk timed its nightly backup itself, inside the running app. On a hosted server that sleeps or restarts, that job may never run.
 
-After: the chat and approvals screens, in the redesigned look, fit a phone screen.
+After: a hosted AgentDesk can leave the timing to the host. The host's scheduled job (cron) calls a protected endpoint once a night, and AgentDesk takes the backup.
 
-- **App bar:** on a phone, the rail (Approvals, Team, Audit log, Settings, Sign out) moves to a bar along the bottom of the screen.
-- **Project menu:** the project sidebar (sections, team and flows) is hidden on a phone. The menu button above the page opens it as a drawer, which closes when you pick a section.
-- **Chat and approvals:** less padding at the sides, message bubbles and approval cards use the full width, and the @ suggestions list fits the screen.
-- **Wider screens:** unchanged. The phone layout applies below 768 pixels wide.
-- **Code:** `frontend/src/components/AppShell.tsx`, `frontend/src/pages/ProjectPage.tsx`, `frontend/src/pages/project/ChatPage.tsx` and `frontend/src/pages/ApprovalsPage.tsx`.
-- **Tests:** `frontend/src/pages/project/MobileMenu.test.tsx`; the end-to-end demo (`frontend/e2e/v1-demo.spec.ts`) now also checks the chat and approvals at 390 pixels wide, with nothing scrolling sideways.
+- **Turning it on:** set `AGENTDESK_BACKUP_CRON_SECRET` to a random value of at least 32 characters (`python -c "import secrets; print(secrets.token_urlsafe(32))"`). That turns off the in-process nightly job. A shorter value stops AgentDesk from starting.
+- **The scheduled job:** once a night, send `POST /api/backups/scheduled` with the header `Authorization: Bearer <the secret>`, for example `curl -fsS -X POST -H "Authorization: Bearer $AGENTDESK_BACKUP_CRON_SECRET" https://your-agentdesk/api/backups/scheduled`. Railway, Render and Fly.io all have scheduled jobs that can run this; Vercel Cron sends the same header from its `CRON_SECRET`.
+- **Protection:** without the secret the endpoint answers 401, even for a signed-in owner, and with no secret set it doesn't exist (404).
+- **What it backs up:** the same backup as Settings > Take a backup now. On SQLite that's the database file; on Postgres it answers 409 until AD-149 adds Postgres dumps to object storage.
+- **On a laptop:** nothing changes. Leave the secret empty and the nightly job runs as before.
+- **Code:** `backend/app/routes/backups.py` (`scheduled_backup`) and `backup_cron_secret` in `backend/app/config.py`.
+- **Tests:** `backend/tests/test_scheduled_backup.py` ("the scheduled job takes the day's backup without a session", "a wrong or missing secret is refused", "with a secret the in-process nightly job does not run", and more).
 
 ## Built so far
 
@@ -175,6 +176,7 @@ V2, sprint 5 (Slack):
 V2, sprint 6 (Mobile and launch):
 
 1. AD-64: the chat and approvals screens fit a phone screen.
+2. AD-148: a hosted server's scheduled job takes the nightly backup through a protected endpoint.
 
 ## Run it
 

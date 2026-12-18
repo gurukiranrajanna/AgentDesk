@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     backup_dir: str = "./backups"
     backup_hour: int = Field(default=2, ge=0, le=23)  # owner's local time
     backup_keep: int = Field(default=14, ge=1, le=365)
+    # AD-148: on a hosted server, the host's scheduled job (cron) calls POST /api/backups/scheduled with
+    # "Authorization: Bearer <this secret>" instead of AgentDesk timing backups itself. Setting it turns off
+    # the in-process nightly job, which never fires on a host that sleeps or restarts.
+    backup_cron_secret: SecretStr | None = None
     # AD-37: who may make an account after the first one. "invite" needs a valid invite to their email;
     # "open" lets anyone sign up and get a workspace of their own.
     signup: Literal["invite", "open"] = "invite"
@@ -76,6 +80,16 @@ def check_required_secrets(settings: Settings) -> None:
             "AgentDesk cannot start: set " + ", ".join(missing) + " in the environment or in backend/.env. "
             "See backend/.env.example for how to generate them."
         )
+    if 0 < len(backup_cron_secret(settings)) < 32:  # AD-148: anyone who guesses it can start backups
+        raise MissingSecretError(
+            "AgentDesk cannot start: AGENTDESK_BACKUP_CRON_SECRET must be at least 32 characters. "
+            "See backend/.env.example for how to generate one."
+        )
+
+
+def backup_cron_secret(settings: Settings) -> str:
+    """AD-148: the secret the host's scheduled job sends, or "" when scheduled backups are off."""
+    return _value(settings.backup_cron_secret)
 
 
 def slack_configured(settings: Settings) -> bool:
