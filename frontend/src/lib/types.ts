@@ -380,6 +380,15 @@ export interface SlackStatus {
   error: string;
   connected_at: string | null;
   can_manage: boolean;
+  /** AD-61: where new approvals and finished workflow runs are posted, if anywhere. */
+  notify_channel_id: string | null;
+  notify_channel_name: string;
+}
+
+export interface SlackNotify {
+  channel_id: string | null;
+  channel_name: string;
+  bot_in_channel: boolean;
 }
 
 /** A Slack channel AgentDesk can see, and the project it is linked to (AD-58). */

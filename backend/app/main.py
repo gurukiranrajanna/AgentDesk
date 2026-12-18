@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from app import audit, csrf, errors, headers, owner_settings, security_net, tenancy
 from app.backup import NightlyBackup
 from app.chat.events import StreamHub
-from app.config import Settings, check_required_secrets, get_settings
+from app.config import Settings, check_required_secrets, get_settings, slack_configured
 from app.crypto import KeyCipher
 from app.db import Database
 from app.ratelimit import LoginLimiter
@@ -38,6 +38,7 @@ from app.routes import settings as settings_routes
 from app.runners.factory import make_runner_factory
 from app.slack import sync as slack_sync
 from app.slack.events import SeenEvents
+from app.slack.notify import SlackNotifier
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -100,8 +101,14 @@ async def _lifespan(app: FastAPI):
             timezone_of=lambda: _owner_timezone(app),
         )
         nightly.start()
+    notifier = None
+    if settings.slack_notify_seconds > 0 and slack_configured(settings):  # AD-61
+        notifier = SlackNotifier(app.state, settings.slack_notify_seconds)
+        notifier.start()
     try:
         yield
     finally:
         if nightly is not None:
             nightly.stop()
+        if notifier is not None:
+            notifier.stop()

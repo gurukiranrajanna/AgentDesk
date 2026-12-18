@@ -32,6 +32,7 @@ from app.models import (
     Setting,
     SlackChannel,
     SlackInstall,
+    SlackPost,
     SlackThread,
     Summon,
     Task,
@@ -77,6 +78,7 @@ SCOPED: dict[type, Callable] = {
     SlackInstall: lambda ws: SlackInstall.workspace_id == ws,
     SlackChannel: lambda ws: SlackChannel.project_id.in_(_projects(ws)),
     SlackThread: lambda ws: SlackThread.project_id.in_(_projects(ws)),
+    SlackPost: lambda ws: SlackPost.install_id.in_(select(SlackInstall.id).where(SlackInstall.workspace_id == ws)),
 }
 
 # Tables that aren't filtered, and why.

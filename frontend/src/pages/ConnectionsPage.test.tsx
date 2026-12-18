@@ -15,6 +15,8 @@ function slack(over: Partial<SlackStatus> = {}): SlackStatus {
     error: "",
     connected_at: null,
     can_manage: true,
+    notify_channel_id: null,
+    notify_channel_name: "",
     ...over,
   };
 }
@@ -212,5 +214,82 @@ describe("Slack channels linked to projects (AD-58)", () => {
     renderApp("/settings/connections");
     expect(await (await region()).findByText("#website")).toBeInTheDocument();
     expect((await region()).queryByRole("combobox")).not.toBeInTheDocument();
+  });
+});
+
+describe("Slack notifications channel (AD-61)", () => {
+  const channels = [
+    { id: "C0ALERTS", name: "alerts", is_private: false, project_id: null },
+    { id: "G0OPS", name: "ops", is_private: true, project_id: null },
+  ];
+
+  it("lets an owner pick, change and turn off the notify channel", async () => {
+    let picked: string | null = null;
+    const api = fakeApi({
+      ...signedIn,
+      "GET /api/slack": () =>
+        slack({
+          connected: true,
+          status: "active",
+          notify_channel_id: picked,
+          notify_channel_name: picked === "G0OPS" ? "ops" : "alerts",
+        }),
+      "GET /api/projects": [],
+      "GET /api/slack/channels": channels,
+      "PUT /api/slack/notify-channel": (body: unknown) => {
+        picked = (body as { channel_id: string | null }).channel_id;
+        return {
+          channel_id: picked,
+          channel_name: picked === "G0OPS" ? "ops" : "alerts",
+          bot_in_channel: picked !== "G0OPS",
+        };
+      },
+    });
+    renderApp("/settings/connections");
+    const select = await (
+      await region()
+    ).findByRole("combobox", { name: "Slack channel for notifications" });
+    await vi.waitFor(() => expect(select).toBeEnabled());
+    expect(select).toHaveValue("");
+
+    await userEvent.selectOptions(select, "C0ALERTS");
+    await vi.waitFor(() => expect(select).toHaveValue("C0ALERTS"));
+    await userEvent.selectOptions(select, "G0OPS");
+    expect(
+      await (await region()).findByText(/#ops is private, so type \/invite/),
+    ).toBeInTheDocument();
+    await userEvent.selectOptions(select, "");
+    await vi.waitFor(() => expect(select).toHaveValue(""));
+    expect(
+      api.calls
+        .filter((c) => c.path === "/api/slack/notify-channel")
+        .map((c) => c.body),
+    ).toEqual([
+      { channel_id: "C0ALERTS" },
+      { channel_id: "G0OPS" },
+      { channel_id: null },
+    ]);
+  });
+
+  it("shows members the notify channel without letting them change it", async () => {
+    fakeApi({
+      ...signedIn,
+      "GET /api/slack": slack({
+        connected: true,
+        status: "active",
+        can_manage: false,
+        notify_channel_id: "C0ALERTS",
+        notify_channel_name: "alerts",
+      }),
+      "GET /api/projects": [],
+      "GET /api/slack/channels": channels,
+    });
+    renderApp("/settings/connections");
+    expect(await (await region()).findByText("#alerts")).toBeInTheDocument();
+    expect(
+      (await region()).queryByRole("combobox", {
+        name: "Slack channel for notifications",
+      }),
+    ).not.toBeInTheDocument();
   });
 });

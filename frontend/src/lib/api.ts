@@ -93,6 +93,8 @@ export const api = {
     links: () => get<T.SlackLink[]>("/api/slack/links"),
     link: (pid: number, channelId: string | null) =>
       put<T.SlackLink | null>(`${p(pid)}/slack-channel`, { channel_id: channelId }),
+    setNotify: (channelId: string | null) =>
+      put<T.SlackNotify>("/api/slack/notify-channel", { channel_id: channelId }),
   },
   workspace: {
     current: () => get<T.CurrentWorkspace>("/api/workspace"),

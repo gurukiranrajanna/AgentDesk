@@ -650,6 +650,8 @@ class SlackStatus(Out):
     team_name: str = ""
     error: str = ""
     connected_at: datetime | None = None
+    notify_channel_id: str | None = None  # AD-61
+    notify_channel_name: str = ""
     can_manage: bool = False  # the caller may connect, change or disconnect it
 
 
@@ -671,6 +673,12 @@ class SlackLinkOut(Out):
     channel_id: str
     channel_name: str
     # False for a private channel AgentDesk hasn't been invited to; mentions there can't reach it yet.
+    bot_in_channel: bool = True
+
+
+class SlackNotifyOut(BaseModel):
+    channel_id: str | None
+    channel_name: str
     bot_in_channel: bool = True
 
 

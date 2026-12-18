@@ -585,6 +585,29 @@ class SlackInstall(Base):
     error: Mapped[str] = mapped_column(Text, default="")
     installed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    # AD-61: the channel that hears about new approvals and finished workflow runs, and since when.
+    notify_channel_id: Mapped[str | None] = mapped_column(String(32), default=None)
+    notify_channel_name: Mapped[str] = mapped_column(String(120), default="")
+    notify_since: Mapped[datetime | None] = mapped_column(default=None)
+
+
+class SlackPost(Base):
+    """Something AgentDesk posted to the notify channel (AD-61), so each thing is posted once.
+
+    kind is "approval" or "workflow_run"; ref_id is that row's id. ts is Slack's id for the post, used to
+    update an approval's post once it is decided.
+    """
+
+    __tablename__ = "slack_posts"
+    __table_args__ = (UniqueConstraint("install_id", "kind", "ref_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    install_id: Mapped[int] = mapped_column(ForeignKey("slack_installs.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    ref_id: Mapped[int] = mapped_column(Integer)
+    channel_id: Mapped[str] = mapped_column(String(32))
+    ts: Mapped[str] = mapped_column(String(32), default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 class SlackChannel(Base):

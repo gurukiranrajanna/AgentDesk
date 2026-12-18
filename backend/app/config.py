@@ -65,6 +65,8 @@ class Settings(BaseSettings):
     slack_client_id: str = ""
     slack_client_secret: SecretStr | None = None
     slack_signing_secret: SecretStr | None = None
+    # AD-61: how often new approvals and finished workflow runs are posted to Slack. 0 turns the loop off.
+    slack_notify_seconds: float = 3.0
 
 
 def check_required_secrets(settings: Settings) -> None:

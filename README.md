@@ -4,24 +4,25 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-60-slack-thread-sync`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-61-slack-notify`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-60: Slack thread sync**
+**AD-61: Slack notifications**
 
-Before: only @AgentDesk mentions reached the project, and nothing written on the web reached Slack.
+Before: a new approval or a finished workflow run only showed in AgentDesk, so nobody knew until they opened it.
 
-After: a Slack thread and its project chat stay in step. A reply in the thread appears in the chat, and a reply in the chat can go to the thread.
+After: pick a Slack channel for notifications, and AgentDesk posts there within a few seconds of each new approval and each finished workflow run.
 
-- **From Slack:** once a thread has AgentDesk in it, every reply there from a member goes into the project chat as theirs, with or without @AgentDesk. A reply that names an agent, like `@ceo what about pricing?`, is answered in the thread. Edits, deletions, bots and people who aren't members stay in Slack.
-- **From the web:** messages from a Slack thread show a Slack mark in the chat. Press Reply in Slack thread, and what you send goes to the thread too, as "*you* (in AgentDesk): ...", followed by the agents' answers. Stop replying in Slack goes back to web-only messages.
-- **No doubles:** a reply that mentions @AgentDesk arrives from Slack twice (as a mention and as a message), and is added once. Nothing that came from Slack is posted back.
-- **Setting up the Slack app:** under Event Subscriptions, also subscribe the bot to `message.channels` and `message.groups`.
-- **Code:** thread replies in `backend/app/slack/events.py`, `slack_thread_id` on `POST /api/projects/{id}/messages` and in messages, and the Slack mark and thread reply in `frontend/src/pages/project/ChatPage.tsx`.
-- **Tests:** `backend/tests/test_slack_threads.py` ("a reply in Slack appears in the chat", "a reply on the web appears in the Slack thread", and more); `frontend/src/pages/project/ChatSlack.test.tsx`.
+- **Picking the channel:** on Settings > Connections, under Slack > Notifications, an owner or admin picks a channel, changes it, or turns it off. AgentDesk joins a public channel by itself; for a private one the page says to type `/invite @AgentDesk` there. Members see which channel it is.
+- **Approvals:** each new approval is posted with Approve and Reject buttons, which work as in AD-59. Once decided, on the web or in Slack, the post loses its buttons and says who decided and where. An approval already asked in a linked Slack thread isn't posted twice.
+- **Workflow runs:** a finished run is posted with its result, or why it failed, and a link to its runs page. Test runs from the builder aren't posted.
+- **Once each:** each approval and run is posted once, and nothing from before the channel was picked is posted. If Slack stops accepting the token, Slack shows as needing a reconnect.
+- **Setting:** `AGENTDESK_SLACK_NOTIFY_SECONDS` (default 3) is how often AgentDesk looks for new things to post; 0 turns it off.
+- **Code:** `backend/app/slack/notify.py`, `PUT /api/slack/notify-channel`, the `slack_posts` table (migration 0029), and the Notifications picker in `frontend/src/pages/ConnectionsPage.tsx`.
+- **Tests:** `backend/tests/test_slack_notify.py` ("a new approval is posted once with buttons", "deciding updates the notify post", "finished workflow runs are posted but test runs are not", and more); the AD-61 tests in `frontend/src/pages/ConnectionsPage.test.tsx`.
 
 ## Built so far
 
@@ -169,6 +170,7 @@ V2, sprint 5 (Slack):
 2. AD-58: Slack mentions go to the same router as the web chat, with replies in a thread.
 3. AD-59: approve or reject from Slack buttons, recorded in the approval log.
 4. AD-60: Slack threads and project chats stay in step, both ways.
+5. AD-61: new approvals and finished workflow runs are posted to a Slack channel you pick.
 
 ## Run it
 

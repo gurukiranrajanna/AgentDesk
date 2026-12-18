@@ -6,6 +6,7 @@ import type {
   Project,
   SlackChannel,
   SlackLink,
+  SlackNotify,
   SlackStatus,
 } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -87,7 +88,10 @@ function SlackCard() {
         <ErrorNote error={slack.error} />
         {slack.data && <SlackBody status={slack.data} />}
         {slack.data?.connected && slack.data.status === "active" && (
-          <ChannelLinks canManage={slack.data.can_manage} />
+          <>
+            <ChannelLinks canManage={slack.data.can_manage} />
+            <NotifyChannel status={slack.data} />
+          </>
         )}
       </Card>
     </section>
@@ -227,6 +231,59 @@ function ChannelLinks({ canManage }: { canManage: boolean }) {
           </tbody>
         </table>
       )}
+    </div>
+  );
+}
+
+function NotifyChannel({ status }: { status: SlackStatus }) {
+  const client = useQueryClient();
+  const channels = useQuery({
+    queryKey: channelsKey,
+    queryFn: api.slack.channels,
+  });
+  const [joined, setJoined] = useState<SlackNotify | null>(null);
+  const save = useMutation({
+    mutationFn: (channelId: string | null) => api.slack.setNotify(channelId),
+    onSuccess: (result) => {
+      setJoined(result);
+      return client.invalidateQueries({ queryKey: slackKey });
+    },
+  });
+  const current = status.notify_channel_id;
+  return (
+    <div className="space-y-2 border-t border-border pt-3">
+      <h3 className="text-sm font-semibold">Notifications</h3>
+      <p className="text-sm text-muted-foreground">
+        New approvals are posted here with Approve and Reject buttons, and so is
+        how each workflow run ends.
+      </p>
+      {status.can_manage ? (
+        <Select
+          aria-label="Slack channel for notifications"
+          value={current ?? ""}
+          disabled={save.isPending || !channels.data}
+          onChange={(e) => save.mutate(e.target.value || null)}
+        >
+          <option value="">Off</option>
+          {(channels.data ?? []).map((c) => (
+            <option key={c.id} value={c.id}>
+              #{c.name}
+              {c.is_private ? " (private)" : ""}
+            </option>
+          ))}
+        </Select>
+      ) : (
+        <p className="text-sm">
+          {current ? `#${status.notify_channel_name}` : "Off"}
+        </p>
+      )}
+      {joined && joined.channel_id && !joined.bot_in_channel && (
+        <p className="text-sm text-muted-foreground">
+          #{joined.channel_name} is private, so type /invite @AgentDesk there in
+          Slack.
+        </p>
+      )}
+      <ErrorNote error={channels.error ?? save.error} />
     </div>
   );
 }
