@@ -57,7 +57,7 @@ jobs:
         working-directory: backend
     services:
       postgres:
-        image: postgres:17 # match the runner's pg_dump and pg_restore (17), so the backup round trip restores
+        image: postgres:18 # match the runner's pg_dump and pg_restore (18 now), so the backup round trip restores
         env:
           POSTGRES_USER: agentdesk
           POSTGRES_HOST_AUTH_METHOD: trust # a throwaway server that only this job can reach
