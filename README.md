@@ -4,24 +4,26 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-52-canvas-builder`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-53-node-panel`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-52: visual canvas workflow builder**
+**AD-53: step settings panel**
 
-Before: a workflow's steps could only be read as a list, and changed only through the API.
+Before: a step's agent, prompt or address could only be changed through the API.
 
-After: the builder draws each step as a box on a canvas, with arrows for the order they run in. You add, move, join and delete steps without writing any code, then save the draft.
+After: picking a step on the canvas opens its settings in a side panel, and every change shows on the step straight away. With no step picked, the panel edits the workflow's inputs.
 
-- **Adding steps:** Add agent step, Add webhook step and Add approval step. Each new step joins the end of the chain, with settings that save; the settings panel comes in AD-53.
-- **Moving:** drag a step by its title, or focus it and use the arrow keys.
-- **Arrows:** press a step's right-hand dot, then the left-hand dot of the step to run after it. Each step has one arrow out and one in, so a new arrow replaces the old ones. The small x on an arrow removes it, and deleting a step joins the steps either side.
-- **Saving:** Save draft sends the steps in the order the arrows give, with the layout. The workflow definition gains an optional `layout` (positions and arrows) that must name real steps; the engine still runs `steps` in list order.
-- **Code:** `frontend/src/components/workflow/Canvas.tsx`, `draft.ts`, `frontend/src/pages/project/WorkflowBuilderPage.tsx`, and `Layout` in `backend/app/workflows/definition.py`.
-- **Tests:** `draft.test.ts` (7), `WorkflowBuilderPage.test.tsx` (4), and 7 new layout tests in `backend/tests/test_workflow_definition.py`.
+- **Every step:** a label shown on the canvas, and a step id. Renaming a step updates every `{{steps.old}}` that uses it, and its arrows. A taken or badly formed id is refused with a message.
+- **Agent steps:** which agent to ask (an agent that isn't in the project is flagged) and what to ask it.
+- **Webhook steps:** the address and the text to send. **Approval steps:** what to ask you to approve.
+- **Retries:** agent and webhook steps can try again up to 3 times if they fail.
+- **References:** the panel lists what the step can use: `{{previous}}`, the workflow's inputs and steps that run before it.
+- **Inputs:** add, name, describe, mark required or remove up to 10 inputs; names must be unique.
+- **Code:** `frontend/src/components/workflow/StepPanel.tsx`, and the `update`, `rename` and `inputs` actions in `draft.ts`.
+- **Tests:** `StepPanel.test.tsx` (6) and 4 new tests in `draft.test.ts`.
 
 ## Built so far
 
@@ -156,6 +158,7 @@ V2, sprint 4 (visual builder):
 
 1. AD-112: Workflow list page
 2. AD-52: Visual canvas workflow builder
+3. AD-53: Node configuration panel
 
 ## Run it
 

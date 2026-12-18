@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, ErrorNote } from "@/components/ui/card";
 import { Canvas } from "@/components/workflow/Canvas";
 import { fromDefinition, reduceDraft, toDefinition } from "@/components/workflow/draft";
+import { StepPanel } from "@/components/workflow/StepPanel";
 import { workflowStatus } from "./WorkflowsPage";
 
 /** One workflow, opened from the list (AD-112) and built on a canvas (AD-52). */
@@ -82,13 +83,16 @@ function Builder({ workflow }: { workflow: Workflow }) {
           </Button>
         ))}
       </div>
-      {draft.steps.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-          Add a first step. Each new step joins the end of the chain; drag steps around and redraw the arrows as you like.
-        </div>
-      ) : (
-        <Canvas draft={draft} dispatch={dispatch} selected={selected} onSelect={setSelected} />
-      )}
+      <div className="flex min-h-0 flex-1 gap-3">
+        {draft.steps.length === 0 ? (
+          <div className="flex flex-1 items-center justify-center rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+            Add a first step. Each new step joins the end of the chain; drag steps around and redraw the arrows as you like.
+          </div>
+        ) : (
+          <Canvas draft={draft} dispatch={dispatch} selected={selected} onSelect={setSelected} />
+        )}
+        <StepPanel draft={draft} dispatch={dispatch} selected={selected} agents={agents.data ?? []} onClose={() => setSelected(null)} onRenamed={setSelected} />
+      </div>
     </div>
   );
 }

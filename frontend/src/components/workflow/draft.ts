@@ -19,7 +19,31 @@ export type DraftAction =
   | { type: "move"; id: string; x: number; y: number }
   | { type: "connect"; from: string; to: string }
   | { type: "disconnect"; from: string; to: string }
-  | { type: "remove"; id: string };
+  | { type: "remove"; id: string }
+  | { type: "update"; id: string; patch: Partial<WorkflowStep> }
+  | { type: "rename"; id: string; to: string }
+  | { type: "inputs"; inputs: FlowInput[] };
+
+export const STEP_ID = /^[a-z][a-z0-9_]{0,31}$/;
+export const INPUT_NAME = /^[a-z][a-z0-9_]{0,31}$/;
+
+/** Why a step can't take this id, or "" if it can (AD-53). */
+export function idProblem(draft: Draft, id: string, to: string): string {
+  if (!STEP_ID.test(to)) return "Start with a letter; use lower case letters, numbers and _ (up to 32).";
+  if (to !== id && draft.steps.some((s) => s.id === to)) return `Another step is called ${to}.`;
+  return "";
+}
+
+/** A step's text with every {{steps.from}} pointing at {{steps.to}} instead. */
+function renameRefs(text: string, from: string, to: string): string {
+  return text.replace(new RegExp(`\\{\\{\\s*steps\\.${from}\\s*\\}\\}`, "g"), `{{steps.${to}}}`);
+}
+
+function renameInStep(step: WorkflowStep, from: string, to: string): WorkflowStep {
+  if (step.type === "agent") return { ...step, prompt: renameRefs(step.prompt, from, to) };
+  if (step.type === "webhook") return { ...step, body: renameRefs(step.body ?? "", from, to) };
+  return { ...step, message: renameRefs(step.message, from, to) };
+}
 
 export const typeLabel: Record<WorkflowStepType, string> = { agent: "Agent", webhook: "Webhook", approval: "Approval" };
 
@@ -122,6 +146,24 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
       if (before && after && before !== after) edges.push([before, after]);
       return { ...draft, steps: draft.steps.filter((s) => s.id !== action.id), positions, edges };
     }
+    case "update":
+      return {
+        ...draft,
+        steps: draft.steps.map((s) => (s.id === action.id ? ({ ...s, ...action.patch, id: s.id, type: s.type } as WorkflowStep) : s)),
+      };
+    case "rename": {
+      const { id, to } = action;
+      if (id === to || idProblem(draft, id, to)) return draft;
+      const swap = (x: string) => (x === id ? to : x);
+      return {
+        ...draft,
+        steps: draft.steps.map((s) => renameInStep(s.id === id ? { ...s, id: to } : s, id, to)),
+        positions: Object.fromEntries(Object.entries(draft.positions).map(([k, v]) => [swap(k), v])),
+        edges: draft.edges.map(([a, b]) => [swap(a), swap(b)]),
+      };
+    }
+    case "inputs":
+      return { ...draft, inputs: action.inputs };
   }
 }
 
