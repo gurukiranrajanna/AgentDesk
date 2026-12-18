@@ -30,6 +30,7 @@ from app.models import (
     Project,
     Run,
     Setting,
+    Summon,
     Task,
     UsageRecord,
     User,
@@ -61,6 +62,7 @@ SCOPED: dict[type, Callable] = {
     Run: lambda ws: Run.message_id.in_(select(Message.id).where(Message.project_id.in_(_projects(ws)))),
     WorkspaceInvite: lambda ws: WorkspaceInvite.workspace_id == ws,
     AuditLogEntry: lambda ws: AuditLogEntry.workspace_id == ws,
+    Summon: lambda ws: Summon.workspace_id == ws,
 }
 
 # Tables that aren't filtered, and why.

@@ -135,6 +135,25 @@ class DirectoryAgent(BaseModel):
     mention: str  # @project-slug/handle
 
 
+class SummonOut(BaseModel):
+    """One agent summoned across projects, run or refused: who asked, from where, and when (AD-44)."""
+
+    id: int
+    created_at: datetime
+    outcome: str  # ran | refused
+    reason: str
+    source_project_id: int | None
+    source_project_name: str
+    target_project_id: int | None
+    target_project_name: str
+    agent_id: int | None
+    agent_mention: str  # @target-slug/handle
+    by_user: str | None  # the email of the person whose message started the work
+    by_agent: str  # the agent that handed off, as written in the source project; "" when a person asked
+    message_id: int | None
+    run_id: int | None
+
+
 PROVIDERS = ("anthropic",)
 
 

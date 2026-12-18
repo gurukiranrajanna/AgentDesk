@@ -23,6 +23,7 @@ INVITE_ROLES = ("admin", "member")  # a workspace has one owner, who isn't invit
 AUDIT_ACTIONS = ("create", "update", "delete")
 # Who may summon a project's agents from another project (AD-42).
 SUMMON_POLICIES = ("anyone", "managers", "off")
+SUMMON_OUTCOMES = ("ran", "refused")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -405,3 +406,37 @@ class WorkspaceInvite(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(default=None)
 
     workspace: Mapped[Workspace] = relationship()
+
+
+class Summon(Base):
+    """One agent summoned from another project, run or refused (AD-44).
+
+    It names both projects, so each project's log shows it. Names are copied in, so the log still reads
+    after a project or agent is deleted.
+    """
+
+    __tablename__ = "summons"
+    __table_args__ = (CheckConstraint(_in("outcome", SUMMON_OUTCOMES), name="outcome"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    # Where the request was made, and the project whose agent was summoned.
+    source_project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), index=True, default=None
+    )
+    source_project_name: Mapped[str] = mapped_column(String(120))
+    target_project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), index=True, default=None
+    )
+    target_project_name: Mapped[str] = mapped_column(String(120))
+    agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), index=True, default=None)
+    agent_handle: Mapped[str] = mapped_column(String(32))
+    # Who asked: the person whose message started the work, and the agent that handed off, if one did.
+    by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
+    by_agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), default=None)
+    by_agent_mention: Mapped[str] = mapped_column(String(160), default="")  # as seen from the source
+    message_id: Mapped[int | None] = mapped_column(ForeignKey("messages.id", ondelete="SET NULL"), default=None)
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"), default=None)
+    outcome: Mapped[str] = mapped_column(String(10))
+    reason: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)

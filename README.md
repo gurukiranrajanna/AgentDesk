@@ -4,23 +4,23 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-43-summon-context`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-44-summon-audit`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-43: cross-project thread context**
+**AD-44: cross-project summon log**
 
-Before: an agent summoned from another project read the last 30 messages of the chat that summoned it, plus that task's documents, and its reply landed in its own project's chat, where nobody who asked was looking.
+Before: when an agent was summoned from another project, nothing recorded who asked for it or when, and a refused summon left only a chat message.
 
-After: a summoned agent sees only the summon request, and its reply comes back to the chat that asked.
+After: every summon across projects, run or refused, is logged, and both projects can read the log.
 
-- **What crosses over:** one message, "The owner in Shop asks: …" (or the agent who handed off). No earlier chat and no task documents from the other project.
-- **What the agent keeps:** its own project's key, memory and instructions. Its system prompt says which project summoned it and that it sees only that request.
-- **Where the reply goes:** into the thread that summoned it, linked to the run, so the person who asked sees it. Failures ("could not reply") and approval requests show there too.
-- **Names:** in another project's chat, a summoned agent is named `@legal/counsel`, both in system messages and in what that project's own agents read.
-- **Tests:** `tests/test_summon_context.py` (6 tests).
+- **What a row says:** who asked (the person whose message started the work, and the agent that handed off, if one did), which project asked, which agent was summoned and from which project, when, the run it started, and the reason for a refusal.
+- **Where to read it:** `GET /api/projects/{id}/summons?limit=100` returns the summons that project made or received, newest first.
+- **After a delete:** rows copy the project and agent names in, so the log still reads after either project is deleted.
+- **What isn't logged:** an agent working inside its own project. The summon log is kept apart from the general audit log.
+- **Tests:** `tests/test_summon_log.py` (8 tests).
 
 ## Built so far
 
@@ -136,6 +136,7 @@ V2, sprint 2 (cross-project mentions):
 1. AD-41: Cross-project @ resolver
 2. AD-42: Summon an agent into another project, with permissions
 3. AD-43: Cross-project thread context
+4. AD-44: Cross-project summon log
 
 ## Run it
 

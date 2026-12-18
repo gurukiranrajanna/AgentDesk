@@ -43,6 +43,7 @@ class ChatService:
     flow_transport: object | None = None  # AD-30: an httpx transport; None means the real network
     # AD-42: the workspace role of the person whose message started this work; summons check it.
     requester_role: str | None = None
+    requester_user_id: int | None = None  # AD-44: named in the summon log
 
     def emit(self, name: str, data: dict) -> None:
         if self.stream is not None:
@@ -55,6 +56,7 @@ class ChatService:
             return
         project = self.db.get(Project, message.project_id)
         self.task_id = message.task_id  # AD-119: runs and replies for this message belong to its task
+        self.requester_user_id = message.user_id
         self.requester_role = summons.requester_role(self.db, project, message.user_id)
         memory.save_from_message(self.db, message)  # AD-24
         queue: deque[tuple[Message, Agent | str, int]] = deque()
@@ -103,6 +105,7 @@ class ChatService:
                 reason = summons.refusal(self.db, project, target.agent, self.requester_role)
                 if reason is not None:
                     refused.append(reason)
+                    summons.record(self.db, project, target.agent, trigger, self.requester_user_id, "refused", reason)
                     continue
                 queue.append((trigger, target.agent, depth))
             elif isinstance(target, FlowTarget):
@@ -130,6 +133,9 @@ class ChatService:
             started_at=utcnow(),
         )
         self.db.add(run)
+        self.db.flush()
+        source = self.db.get(Project, trigger.project_id)
+        summons.record(self.db, source, agent, trigger, self.requester_user_id, "ran", run_id=run.id)  # AD-44
         self.db.commit()
         self.emit("run", {"run_id": run.id, "agent_id": agent.id, "handle": agent.handle, "depth": depth})
 

@@ -27,6 +27,7 @@ from app.routes import (
     projects,
     runs,
     summary,
+    summons,
     tasks,
     workspaces,
 )
@@ -68,6 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(flows.router)
     app.include_router(backups.router)
     app.include_router(summary.router)
+    app.include_router(summons.router)
     app.include_router(workspaces.router)
     return app
 
