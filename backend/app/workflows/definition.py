@@ -10,6 +10,7 @@ refer to the workflow's inputs and to the outputs of the steps before it:
 Every reference is checked when the definition is read, so a saved workflow never points at an input it
 doesn't have or a step that hasn't run yet.
 """
+import itertools
 import re
 from typing import Annotated, Literal
 
@@ -134,6 +135,56 @@ class Definition(_Strict):
             if (start, end) in pairs:
                 raise ValueError(f"There are two arrows from {start} to {end}.")
             pairs.add((start, end))
+
+
+def layout_problems(definition: Definition) -> list[tuple[int | None, str]]:
+    """Why the builder's arrows don't describe what the engine will run (AD-56), as (step index or None, message).
+
+    The engine runs ``steps`` in list order, so a drawn workflow can be published only when its arrows join every
+    step into one line in that order. A workflow saved without a layout (through the API) has nothing to check.
+    """
+    layout = definition.layout
+    steps = definition.steps
+    if layout is None or len(steps) < 2:
+        return []
+    after: dict[str, list[str]] = {}
+    for start, end in layout.edges:
+        after.setdefault(start, []).append(end)
+    cycle = _find_cycle(after)
+    if cycle:
+        loop = " → ".join([*cycle, cycle[0]])
+        return [(None, f"The arrows go round in a loop ({loop}). A workflow with a loop can't be published.")]
+    joined = {x for edge in layout.edges for x in edge}
+    loose = [(n, f"Step {n + 1} ({s.id}) isn't joined to the other steps.") for n, s in enumerate(steps) if s.id not in joined]
+    if loose:
+        return loose
+    chain = [(a.id, b.id) for a, b in itertools.pairwise(steps)]
+    if sorted(layout.edges) != sorted(chain):
+        return [(None, "The arrows don't join the steps into one line from the first step to the last.")]
+    return []
+
+
+def _find_cycle(after: dict[str, list[str]]) -> list[str]:
+    """The steps of one loop in the arrows, in order, or an empty list."""
+    state: dict[str, int] = {}  # 1 while on the current path, 2 once fully explored
+    path: list[str] = []
+
+    def visit(node: str) -> list[str]:
+        state[node] = 1
+        path.append(node)
+        for nxt in after.get(node, []):
+            if state.get(nxt) == 1:
+                return path[path.index(nxt):]
+            if nxt not in state and (found := visit(nxt)):
+                return found
+        state[node] = 2
+        path.pop()
+        return []
+
+    for node in list(after):
+        if node not in state and (found := visit(node)):
+            return found
+    return []
 
 
 def load(text: str) -> Definition:

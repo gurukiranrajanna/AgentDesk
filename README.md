@@ -4,24 +4,25 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-55-test-run`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-56-builder-checks`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-55: test run from the builder**
+**AD-56: builder checks before publishing**
 
-Before: a draft could only be tried out through the API.
+Before: a workflow whose arrows went round in a loop, or left a step out, could still be published, and problems only showed up when publishing.
 
-After: Test run in the builder asks for sample inputs, saves any unsaved changes, runs the draft and shows what each step gave back. On the canvas the failed step turns red and finished steps green.
+After: the builder checks the workflow as you build it and lists what would stop it publishing. Publish stays off until the list is empty, and the server refuses the same problems.
 
-- **Results:** each step's last try, with its output or error and which try it was. A finished run shows its final output; a failed one says which step stopped it.
-- **Approvals:** a run that reaches an approval step says so and links to Approvals. The panel checks again every few seconds until the run finishes.
-- **Changes:** editing the workflow after a test notes that the result is from an earlier version.
-- **Cost:** agent steps use the project's key and count toward the daily limit, and webhooks are really called. The panel says this before you run.
-- **Code:** `frontend/src/components/workflow/TestRunPanel.tsx`, `runs.ts` (`latestAttempts`, `runMarks`), `api.workflows.testRun` and `api.workflowRuns`. The test-run endpoint came in AD-117.
-- **Tests:** `WorkflowTestRun.test.tsx` (4).
+- **Loops:** arrows that go round in a loop are named step by step, and a workflow with a loop can't be published.
+- **Loose steps:** a step with no arrows, or steps split into separate lines, is flagged.
+- **References and agents:** `{{inputs.x}}` with no input called x, `{{steps.y}}` for a step that hasn't run yet, and agents not in the project are flagged.
+- **Finding them:** each problem step is marked on the canvas, and pressing a problem opens that step's settings.
+- **Server:** publishing a drawn workflow checks the arrows join every step in one line in run order. Workflows saved through the API without a layout aren't affected.
+- **Code:** `frontend/src/components/workflow/checks.ts`, and `layout_problems` in `backend/app/workflows/definition.py`, used by `publish_problems` in `backend/app/routes/workflows.py`.
+- **Tests:** `checks.test.ts` (4), `WorkflowChecks.test.tsx` (2), 4 new tests in `backend/tests/test_workflow_api.py` and 4 in `backend/tests/test_workflow_definition.py`.
 
 ## Built so far
 
@@ -159,6 +160,7 @@ V2, sprint 4 (visual builder):
 3. AD-53: Node configuration panel
 4. AD-54: Save and publish workflows
 5. AD-55: Test run from the builder
+6. AD-56: Builder validation
 
 ## Run it
 

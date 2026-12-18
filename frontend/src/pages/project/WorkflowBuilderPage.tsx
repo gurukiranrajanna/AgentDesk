@@ -3,6 +3,7 @@ import { useMemo, useReducer, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Bot, CircleCheck, FlaskConical, Globe, Rocket } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { keys, useAgents, useProjectId } from "@/lib/hooks";
 import type { Workflow, WorkflowDefinition, WorkflowStepType } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,7 @@ import { Badge, ErrorNote } from "@/components/ui/card";
 import { Canvas, type StepMark } from "@/components/workflow/Canvas";
 import { fromDefinition, reduceDraft, stepLabel, toDefinition, type Draft, type DraftAction } from "@/components/workflow/draft";
 import { StepPanel } from "@/components/workflow/StepPanel";
+import { checkDraft, type DraftProblem } from "@/components/workflow/checks";
 import { TestRunPanel } from "@/components/workflow/TestRunPanel";
 import { isActive, runMarks } from "@/components/workflow/runs";
 import { workflowStatus } from "./WorkflowsPage";
@@ -36,7 +38,8 @@ export function publishProblems(error: unknown, definition: WorkflowDefinition |
   if (!(error instanceof ApiError) || error.status !== 422) return [];
   return error.details.map((d) => {
     const n = /^definition\.steps\.(\d+)/.exec(d.field ?? "")?.[1];
-    return { message: d.message, step: n === undefined ? undefined : definition?.steps[Number(n)]?.id };
+    const step = n === undefined ? undefined : definition?.steps[Number(n)]?.id;
+    return { message: d.message, steps: step ? [step] : [] };
   });
 }
 
@@ -93,10 +96,12 @@ function Builder({ workflow }: { workflow: Workflow }) {
     refetchInterval: (q) => (q.state.data && isActive(q.state.data) ? 3000 : false),
   });
 
-  const problems = publishProblems(publish.error, publish.variables?.def);
+  // AD-56: problems found while building, then any the server finds when publishing (like webhook hosts).
+  const checks = useMemo(() => checkDraft(draft, agents.data?.map((a) => a.handle)), [draft, agents.data]);
+  const problems: DraftProblem[] = [...checks, ...publishProblems(publish.error, publish.variables?.def)];
   const marks: Record<string, StepMark> = {
     ...(testing ? runMarks(run.data) : {}),
-    ...Object.fromEntries(problems.filter((p) => p.step).map((p) => [p.step, "problem" as const])),
+    ...Object.fromEntries(problems.flatMap((p) => p.steps).map((id) => [id, "problem" as const])),
   };
   const dispatch = (action: DraftAction) => {
     if (publish.isError || publish.isSuccess) publish.reset();
@@ -133,8 +138,8 @@ function Builder({ workflow }: { workflow: Workflow }) {
             Test run
           </Button>
           <Button
-            disabled={draft.steps.length === 0 || live || busy}
-            title={live ? "This version is already live." : undefined}
+            disabled={draft.steps.length === 0 || live || busy || checks.length > 0}
+            title={live ? "This version is already live." : checks.length ? "Fix the problems listed first." : undefined}
             onClick={() => publish.mutate({ from: draft, def: definition })}
           >
             <Rocket className="size-4" aria-hidden="true" />
@@ -150,13 +155,18 @@ function Builder({ workflow }: { workflow: Workflow }) {
         </p>
       )}
       {problems.length > 0 ? (
-        <div role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          <p className="font-medium">{(publish.error as Error).message} Fix these, then publish again:</p>
+        <div
+          role={publish.isError ? "alert" : undefined}
+          className={cn("rounded-md px-3 py-2 text-sm", publish.isError ? "bg-destructive/10 text-destructive" : "bg-warning/10 text-warning")}
+        >
+          <p className="font-medium">
+            {publish.isError ? `${(publish.error as Error).message} Fix these, then publish again:` : "Fix these before publishing:"}
+          </p>
           <ul aria-label="What to fix before publishing" className="mt-1 list-disc space-y-0.5 pl-5">
             {problems.map((p, i) => (
               <li key={i}>
-                {p.step ? (
-                  <button type="button" className="text-left underline" onClick={() => setSelected(p.step ?? null)}>
+                {p.steps.length ? (
+                  <button type="button" className="text-left underline" onClick={() => setSelected(p.steps[0])}>
                     {p.message}
                   </button>
                 ) : (
