@@ -4,24 +4,24 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-47-workflow-model`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-48-workflow-runner`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-47: workflow definition model**
+**AD-48: workflow runner**
 
-Before: the only flows were n8n webhooks, which the plan can't let end users build through AgentDesk (n8n's licence).
+Before: a workflow could be saved but not run.
 
-After: AgentDesk can store its own workflows: a list of inputs and ordered steps, saved on a new `workflows` table and read back unchanged. Running them comes in AD-48.
+After: AgentDesk runs a workflow's steps in order. Each step gets its text with the inputs and earlier outputs filled in, and its output is passed on to the steps after it. A three-step workflow runs end to end in the tests.
 
-- **Steps:** `agent` (ask one of the project's agents), `webhook` (POST to an allowlisted HTTPS address) and `approval` (wait for the owner). Each has an `id` that names its output.
-- **References:** a step's text can use `{{inputs.topic}}`, `{{steps.research}}` (an earlier step's output) and `{{previous}}`. A reference to a missing input, a later step or the step itself is refused when the workflow is read.
-- **Draft and published:** each workflow keeps the draft the builder edits and, once published, the copy chat runs as `@flow:name`.
-- **Limits:** 20 steps and 10 inputs per workflow.
-- **Code:** `app/workflows/definition.py`, migration `0022_workflows`.
-- **Tests:** `tests/test_workflow_definition.py` (16 tests).
+- **Agent steps:** the named agent in the same project answers the step's text as one request. It sees its own instructions, the team rules and the project's memory, but not the chat. The call uses the project's key, counts toward the daily spend cap and records its tokens and cost.
+- **Run history:** each run keeps the definition and inputs it ran with, its status (`running`, `waiting`, `done`, `failed`) and its final output. Each step attempt keeps what it was given, what it gave back and any error.
+- **Failures:** a failed step stops the run with a message such as "Step 2 (outline) failed: ...", and later steps don't run. Missing or unknown inputs are refused before anything runs.
+- **Pausing:** a step can pause the run, and the run later carries on from that step without running the earlier ones again. Approval and webhook steps use this in AD-49.
+- **Code:** `app/workflows/engine.py`, `app/workflows/steps.py`, migration `0023_workflow_runs`.
+- **Tests:** `tests/test_workflow_runner.py` (18 tests).
 
 ## Built so far
 
@@ -146,6 +146,7 @@ V2, sprint 2 (cross-project mentions):
 V2, sprint 3 (workflow engine):
 
 1. AD-47: Workflow definition model
+2. AD-48: Workflow runner with steps
 
 ## Run it
 

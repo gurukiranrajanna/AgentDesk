@@ -309,20 +309,7 @@ class ChatService:
 
     def cap_message(self) -> str | None:
         """AD-80: a message to show when today's spend has reached the daily cap, else None."""
-        if self.defaults is None:
-            return None
-        current = owner_settings.load(self.db, self.defaults)
-        cap = current.cap_micros
-        if cap is None:
-            return None
-        spent = spend_today_micros(self.db, current.timezone)
-        if spent < cap:
-            return None
-        return (
-            f"Today's spend of ${spent / 1_000_000:.2f} has reached the daily cap of "
-            f"${cap / 1_000_000:.2f}, so new agent runs are paused until tomorrow "
-            f"({current.timezone}). Raise the cap in Settings to carry on today."
-        )
+        return daily_cap_message(self.db, self.defaults)
 
     def _charge(self, run: Run, key_id: int, model: str, usage: Usage) -> None:
         """AD-85: put the call's tokens and cost on the run, and log it for the daily cap (AD-73)."""
@@ -451,6 +438,27 @@ class ChatService:
         while turns and turns[0].role != "user":
             turns.pop(0)
         return turns
+
+
+def daily_cap_message(db: Session, defaults: "Settings | None") -> str | None:
+    """AD-80: a message to show when today's spend has reached the daily cap, else None.
+
+    Shared by chat and workflow agent steps (AD-48), which draw on the same cap.
+    """
+    if defaults is None:
+        return None
+    current = owner_settings.load(db, defaults)
+    cap = current.cap_micros
+    if cap is None:
+        return None
+    spent = spend_today_micros(db, current.timezone)
+    if spent < cap:
+        return None
+    return (
+        f"Today's spend of ${spent / 1_000_000:.2f} has reached the daily cap of "
+        f"${cap / 1_000_000:.2f}, so new agent runs are paused until tomorrow "
+        f"({current.timezone}). Raise the cap in Settings to carry on today."
+    )
 
 
 _HANDOFF_LINE = re.compile(r"^\s*(@\S+(?:\s+@\S+)*)", re.MULTILINE)

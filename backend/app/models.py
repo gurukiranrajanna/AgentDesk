@@ -24,6 +24,9 @@ AUDIT_ACTIONS = ("create", "update", "delete")
 # Who may summon a project's agents from another project (AD-42).
 SUMMON_POLICIES = ("anyone", "managers", "off")
 SUMMON_OUTCOMES = ("ran", "refused")
+# A workflow run and each of its steps (AD-48). waiting means paused for the owner (AD-49).
+WORKFLOW_RUN_STATUSES = ("running", "waiting", "done", "failed")
+WORKFLOW_STEP_TYPES = ("agent", "webhook", "approval")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -465,3 +468,67 @@ class Workflow(Base):
     @property
     def handle(self) -> str:
         return f"@flow:{self.name}"
+
+
+class WorkflowRun(Base):
+    """One run of a workflow: the definition it ran, the inputs it was given and how it ended (AD-48).
+
+    The definition is copied in, so a run reads the same after the workflow is edited or deleted.
+    """
+
+    __tablename__ = "workflow_runs"
+    __table_args__ = (CheckConstraint(_in("status", WORKFLOW_RUN_STATUSES), name="status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    workflow_id: Mapped[int | None] = mapped_column(
+        ForeignKey("workflows.id", ondelete="SET NULL"), index=True, default=None
+    )
+    workflow_name: Mapped[str] = mapped_column(String(40))
+    definition: Mapped[str] = mapped_column(Text)
+    inputs: Mapped[str] = mapped_column(Text, default="{}")  # JSON: input name -> value
+    status: Mapped[str] = mapped_column(String(10), default="running")
+    test: Mapped[bool] = mapped_column(default=False)  # a test run from the builder, not from chat
+    # The chat message that started it, if chat did, and who sent it.
+    message_id: Mapped[int | None] = mapped_column(ForeignKey("messages.id", ondelete="SET NULL"), default=None)
+    started_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
+    output: Mapped[str] = mapped_column(Text, default="")  # the last step's output, once done
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(default=None)
+
+    steps: Mapped[list["WorkflowStepRun"]] = relationship(
+        back_populates="run", order_by="WorkflowStepRun.id", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class WorkflowStepRun(Base):
+    """One attempt at one step of a workflow run (AD-48). A retried step gets a new row (AD-50)."""
+
+    __tablename__ = "workflow_step_runs"
+    __table_args__ = (
+        CheckConstraint(_in("status", WORKFLOW_RUN_STATUSES), name="status"),
+        CheckConstraint(_in("step_type", WORKFLOW_STEP_TYPES), name="step_type"),
+        CheckConstraint("attempt >= 1", name="attempt"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("workflow_runs.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer)  # 0 for the first step
+    step_id: Mapped[str] = mapped_column(String(32))
+    step_type: Mapped[str] = mapped_column(String(10))
+    attempt: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(10), default="running")
+    input: Mapped[str] = mapped_column(Text, default="")  # the step's text with references filled in
+    output: Mapped[str] = mapped_column(Text, default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    # An agent step's model call (AD-85 style). Cost is in micro-dollars.
+    agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), default=None)
+    model: Mapped[str] = mapped_column(String(80), default="")
+    tokens_in: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_out: Mapped[int] = mapped_column(Integer, default=0)
+    cost_micros: Mapped[int] = mapped_column(Integer, default=0)
+    started_at: Mapped[datetime] = mapped_column(default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(default=None)
+
+    run: Mapped[WorkflowRun] = relationship(back_populates="steps")

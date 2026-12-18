@@ -35,6 +35,8 @@ from app.models import (
     UsageRecord,
     User,
     Workflow,
+    WorkflowRun,
+    WorkflowStepRun,
     Workspace,
     WorkspaceInvite,
     WorkspaceMember,
@@ -53,6 +55,10 @@ SCOPED: dict[type, Callable] = {
     Agent: lambda ws: Agent.project_id.in_(_projects(ws)),
     Flow: lambda ws: Flow.project_id.in_(_projects(ws)),
     Workflow: lambda ws: Workflow.project_id.in_(_projects(ws)),
+    WorkflowRun: lambda ws: WorkflowRun.project_id.in_(_projects(ws)),
+    WorkflowStepRun: lambda ws: WorkflowStepRun.run_id.in_(
+        select(WorkflowRun.id).where(WorkflowRun.project_id.in_(_projects(ws)))
+    ),
     Task: lambda ws: Task.project_id.in_(_projects(ws)),
     Artifact: lambda ws: Artifact.project_id.in_(_projects(ws)),
     Message: lambda ws: Message.project_id.in_(_projects(ws)),
