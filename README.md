@@ -4,22 +4,24 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-54-publish`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-55-test-run`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-54: save and publish workflows**
+**AD-55: test run from the builder**
 
-Before: the builder could only save a draft; publishing, which lets chat run the workflow, was only in the API.
+Before: a draft could only be tried out through the API.
 
-After: the builder has a Publish button. It saves any unsaved changes first, then publishes, so what goes live is what's on the canvas. Chat then runs the workflow as `@flow:name`.
+After: Test run in the builder asks for sample inputs, saves any unsaved changes, runs the draft and shows what each step gave back. On the canvas the failed step turns red and finished steps green.
 
-- **Status:** the badge reads Draft, Published, or Unpublished changes, including edits not yet saved. Publish turns into Publish changes once a version is live, and is off when nothing has changed or there are no steps.
-- **Problems:** if publishing is refused (an agent that isn't in the project, a webhook host that isn't allowed), the builder lists why and marks each step that needs fixing. Pressing a problem opens that step's settings; editing clears the list.
-- **Code:** `frontend/src/pages/project/WorkflowBuilderPage.tsx` (`publishProblems`), `api.workflows.publish`, and screen-reader text for step marks in `Canvas.tsx`. The publish endpoint and chat run came in AD-117.
-- **Tests:** `WorkflowPublish.test.tsx` (4). Chat running a published workflow is covered in `backend/tests/test_workflow_api.py`.
+- **Results:** each step's last try, with its output or error and which try it was. A finished run shows its final output; a failed one says which step stopped it.
+- **Approvals:** a run that reaches an approval step says so and links to Approvals. The panel checks again every few seconds until the run finishes.
+- **Changes:** editing the workflow after a test notes that the result is from an earlier version.
+- **Cost:** agent steps use the project's key and count toward the daily limit, and webhooks are really called. The panel says this before you run.
+- **Code:** `frontend/src/components/workflow/TestRunPanel.tsx`, `runs.ts` (`latestAttempts`, `runMarks`), `api.workflows.testRun` and `api.workflowRuns`. The test-run endpoint came in AD-117.
+- **Tests:** `WorkflowTestRun.test.tsx` (4).
 
 ## Built so far
 
@@ -156,6 +158,7 @@ V2, sprint 4 (visual builder):
 2. AD-52: Visual canvas workflow builder
 3. AD-53: Node configuration panel
 4. AD-54: Save and publish workflows
+5. AD-55: Test run from the builder
 
 ## Run it
 

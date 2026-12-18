@@ -186,6 +186,13 @@ export const api = {
       patch<T.Workflow>(`/api/workflows/${id}`, body),
     remove: (id: number) => del(`/api/workflows/${id}`),
     publish: (id: number) => post<T.Workflow>(`/api/workflows/${id}/publish`),
+    testRun: (id: number, inputs: Record<string, string>) => post<T.WorkflowRunDetail>(`/api/workflows/${id}/test-run`, { inputs }),
+  },
+  workflowRuns: {
+    list: (pid: number, params: { workflow_id?: number; before_id?: number } = {}) =>
+      get<T.WorkflowRunPage>(`${p(pid)}/workflow-runs${query({ workflow_id: params.workflow_id?.toString(), before_id: params.before_id?.toString() })}`),
+    get: (id: number) => get<T.WorkflowRunDetail>(`/api/workflow-runs/${id}`),
+    retry: (id: number) => post<T.WorkflowRun>(`/api/workflow-runs/${id}/retry`),
   },
   flows: {
     list: (pid: number, includeUnavailable = false) =>

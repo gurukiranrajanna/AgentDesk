@@ -319,3 +319,51 @@ export interface Workflow {
   created_at: string;
   updated_at: string;
 }
+
+export type WorkflowRunStatus = "running" | "waiting" | "done" | "failed";
+
+/** One attempt at one step of a workflow run (AD-50). */
+export interface WorkflowStepRun {
+  id: number;
+  position: number;
+  step_id: string;
+  step_type: WorkflowStepType;
+  attempt: number;
+  status: "running" | "waiting" | "done" | "failed";
+  input: string;
+  output: string;
+  error: string;
+  agent_id: number | null;
+  model: string;
+  tokens_in: number;
+  tokens_out: number;
+  cost_usd: number;
+  approval_id: number | null;
+  started_at: string;
+  finished_at: string | null;
+}
+
+export interface WorkflowRun {
+  id: number;
+  project_id: number;
+  workflow_id: number | null;
+  workflow_name: string;
+  status: WorkflowRunStatus;
+  test: boolean;
+  inputs: Record<string, string>;
+  output: string;
+  error: string;
+  message_id: number | null;
+  started_by_user_id: number | null;
+  created_at: string;
+  finished_at: string | null;
+}
+
+export interface WorkflowRunDetail extends WorkflowRun {
+  steps: WorkflowStepRun[];
+}
+
+export interface WorkflowRunPage {
+  items: WorkflowRun[];
+  next_before_id: number | null;
+}

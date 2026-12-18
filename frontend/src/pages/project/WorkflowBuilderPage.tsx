@@ -1,15 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useReducer, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Bot, CircleCheck, Globe, Rocket } from "lucide-react";
+import { ArrowLeft, Bot, CircleCheck, FlaskConical, Globe, Rocket } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { keys, useAgents, useProjectId } from "@/lib/hooks";
 import type { Workflow, WorkflowDefinition, WorkflowStepType } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Badge, ErrorNote } from "@/components/ui/card";
 import { Canvas, type StepMark } from "@/components/workflow/Canvas";
-import { fromDefinition, reduceDraft, toDefinition, type Draft, type DraftAction } from "@/components/workflow/draft";
+import { fromDefinition, reduceDraft, stepLabel, toDefinition, type Draft, type DraftAction } from "@/components/workflow/draft";
 import { StepPanel } from "@/components/workflow/StepPanel";
+import { TestRunPanel } from "@/components/workflow/TestRunPanel";
+import { isActive, runMarks } from "@/components/workflow/runs";
 import { workflowStatus } from "./WorkflowsPage";
 
 /** One workflow, opened from the list (AD-112) and built on a canvas (AD-52). */
@@ -67,15 +69,42 @@ function Builder({ workflow }: { workflow: Workflow }) {
     onSuccess: (w) => client.setQueryData(keys.workflow(pid, w.id), w),
     onSettled: () => void client.invalidateQueries({ queryKey: keys.workflows(pid) }),
   });
+  // AD-55: a test run of the saved draft, looked at again while it runs or waits for an approval.
+  const [testing, setTesting] = useState(false);
+  const [runId, setRunId] = useState<number | null>(null);
+  const [tested, setTested] = useState("");
+  const testRun = useMutation({
+    mutationFn: async ({ values, from, def }: { values: Record<string, string>; from: Draft; def: WorkflowDefinition }) => {
+      if (dirty) stored(await api.workflows.update(workflow.id, { definition: def }), from);
+      return api.workflows.testRun(workflow.id, values);
+    },
+    onSuccess: (run, { def }) => {
+      client.setQueryData(keys.workflowRun(pid, run.id), run);
+      setRunId(run.id);
+      setTested(JSON.stringify(def));
+      void client.invalidateQueries({ queryKey: keys.workflowRuns(pid), exact: true });
+    },
+  });
+  const run = useQuery({
+    queryKey: keys.workflowRun(pid, runId ?? 0),
+    queryFn: () => api.workflowRuns.get(runId ?? 0),
+    enabled: runId !== null,
+    staleTime: Infinity,
+    refetchInterval: (q) => (q.state.data && isActive(q.state.data) ? 3000 : false),
+  });
+
   const problems = publishProblems(publish.error, publish.variables?.def);
-  const marks: Record<string, StepMark> = Object.fromEntries(problems.filter((p) => p.step).map((p) => [p.step, "problem"]));
+  const marks: Record<string, StepMark> = {
+    ...(testing ? runMarks(run.data) : {}),
+    ...Object.fromEntries(problems.filter((p) => p.step).map((p) => [p.step, "problem" as const])),
+  };
   const dispatch = (action: DraftAction) => {
     if (publish.isError || publish.isSuccess) publish.reset();
     rawDispatch(action);
   };
 
   const live = !!workflow.published_definition && !workflow.has_unpublished_changes && !dirty;
-  const busy = save.isPending || publish.isPending;
+  const busy = save.isPending || publish.isPending || testRun.isPending;
   const status = workflowStatus(dirty && workflow.published_definition ? { ...workflow, has_unpublished_changes: true } : workflow);
   return (
     <div className="flex h-full flex-col gap-3 p-6">
@@ -91,6 +120,17 @@ function Builder({ workflow }: { workflow: Workflow }) {
         <div className="ml-auto flex gap-2">
           <Button variant="outline" disabled={!dirty || busy} onClick={() => save.mutate()}>
             Save draft
+          </Button>
+          <Button
+            variant="outline"
+            disabled={draft.steps.length === 0 || testing}
+            onClick={() => {
+              setSelected(null);
+              setTesting(true);
+            }}
+          >
+            <FlaskConical className="size-4" aria-hidden="true" />
+            Test run
           </Button>
           <Button
             disabled={draft.steps.length === 0 || live || busy}
@@ -151,7 +191,22 @@ function Builder({ workflow }: { workflow: Workflow }) {
         ) : (
           <Canvas draft={draft} dispatch={dispatch} selected={selected} onSelect={setSelected} marks={marks} />
         )}
-        <StepPanel draft={draft} dispatch={dispatch} selected={selected} agents={agents.data ?? []} onClose={() => setSelected(null)} onRenamed={setSelected} />
+        {testing && !selected ? (
+          <aside aria-label="Test run" className="w-80 shrink-0 space-y-4 overflow-auto rounded-md border border-border bg-surface p-4">
+            <TestRunPanel
+              inputs={draft.inputs}
+              run={run.data}
+              running={testRun.isPending}
+              error={testRun.error ?? run.error}
+              stale={!!run.data && tested !== JSON.stringify(definition)}
+              stepNames={Object.fromEntries(draft.steps.map((s) => [s.id, stepLabel(s)]))}
+              onRun={(values) => testRun.mutate({ values, from: draft, def: definition })}
+              onClose={() => setTesting(false)}
+            />
+          </aside>
+        ) : (
+          <StepPanel draft={draft} dispatch={dispatch} selected={selected} agents={agents.data ?? []} onClose={() => setSelected(null)} onRenamed={setSelected} />
+        )}
       </div>
     </div>
   );
