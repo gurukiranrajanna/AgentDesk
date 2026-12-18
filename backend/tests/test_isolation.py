@@ -39,6 +39,9 @@ BODIES = {
     ("POST", "/api/projects/{project_id}/flows/starter/{template}"): {"webhook_url": "https://n8n.example.com/x"},
     ("PATCH", "/api/projects/{project_id}/flows/{flow_id}"): {"description": "Taken"},
     ("PATCH", "/api/workspace/members/{user_id}"): {"role": "member"},
+    ("POST", "/api/projects/{project_id}/workflows"): {"name": "spy"},
+    ("PATCH", "/api/workflows/{workflow_id}"): {"description": "Taken"},
+    ("POST", "/api/workflows/{workflow_id}/test-run"): {"inputs": {}},
 }
 # Routes whose path value isn't an id from the database.
 NOT_ID_ROUTES = {"/api/invites/{token}"}
@@ -53,6 +56,7 @@ def alice_world(app, owner_client):
     agent = c.post(f"/api/projects/{pid}/agents", json={"name": f"{SECRET} CEO", "handle": "ceo"}).json()
     flow = c.post(f"/api/projects/{pid}/flows", json={"name": "standup", "webhook_url": "https://n8n.example.com/a",
                                                       "description": SECRET}).json()
+    workflow = c.post(f"/api/projects/{pid}/workflows", json={"name": "digest", "description": SECRET}).json()
     task = c.post(f"/api/projects/{pid}/tasks", json={"title": f"{SECRET} task"}).json()
     art = c.post(f"/api/projects/{pid}/artifacts", json={"title": f"{SECRET} spec", "content": SECRET}).json()
     c.post(f"/api/projects/{pid}/artifacts/{art['id']}/state", json={"state": "reviewed"})
@@ -73,7 +77,7 @@ def alice_world(app, owner_client):
         "project_id": pid, "agent_id": agent["id"], "flow_id": flow["id"], "task_id": task["id"],
         "artifact_id": art["id"], "number": 1, "approval_id": approval, "fact_id": fact["id"],
         "message_id": msg["id"], "run_id": run["id"], "key_id": key_id, "user_id": alice_id,
-        "invite_id": invite["id"], "workflow_run_id": workflow_run_id,
+        "invite_id": invite["id"], "workflow_run_id": workflow_run_id, "workflow_id": workflow["id"],
         "workspace_id": c.get("/api/workspace").json()["id"], "template": None,
     }
 

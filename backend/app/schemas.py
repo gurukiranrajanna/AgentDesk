@@ -241,6 +241,7 @@ class RunOut(Out):
     cost_usd: float
     task_id: int | None
     flow_id: int | None = None
+    workflow_run_id: int | None = None
 
 
 def _known_zone(value: str) -> str:
@@ -607,3 +608,29 @@ class WorkflowRunDetail(WorkflowRunOut):
 class WorkflowRunPage(BaseModel):
     items: list[WorkflowRunOut]
     next_before_id: int | None
+
+
+class WorkflowOut(Out):
+    """A project's workflow (AD-117): its draft, what chat runs, and whether the two differ."""
+
+    id: int
+    project_id: int
+    name: str
+    handle: str
+    description: str
+    definition: dict
+    published_definition: dict | None
+    published_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+    @field_validator("definition", "published_definition", mode="before")
+    @classmethod
+    def _parse(cls, value: object) -> object:
+        return json.loads(value) if isinstance(value, str) else value
+
+    @computed_field
+    @property
+    def has_unpublished_changes(self) -> bool:
+        """True when the draft isn't what chat runs (never published counts)."""
+        return self.published_definition != self.definition

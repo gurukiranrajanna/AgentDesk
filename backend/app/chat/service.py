@@ -194,7 +194,62 @@ class ChatService:
         self.db.add(run)
         self.db.commit()
         self.emit("run", {"run_id": run.id, "agent_id": None, "handle": f"flow:{name}", "depth": depth})
+        from app.workflows import store
+
+        workflow = store.published(self.db, trigger.project_id, name)
+        if workflow is not None:
+            return self._start_workflow(run, trigger, workflow)  # AD-117: the project's own workflow
         return self._call_flow(run, trigger, name, approved=False)
+
+    def _start_workflow(self, run: Run, trigger: Message, workflow) -> Message | None:
+        """AD-117: run a published workflow from chat, with inputs read from the message like a flow's."""
+        from app.workflows.definition import load
+        from app.workflows.engine import Engine, InputError
+        from app.workflows.steps import executors
+
+        definition = load(workflow.published_definition)
+        try:
+            specs = [i.model_dump() for i in definition.inputs]
+            inputs = flows.read_named_inputs(workflow.name, specs, trigger.content)
+            engine = Engine(self.db, executors(self.runner_factory, self.cipher, self.defaults, self.flow_transport))
+            workflow_run = engine.start(
+                self.db.get(Project, trigger.project_id), definition, inputs, name=workflow.name,
+                workflow_id=workflow.id, message_id=trigger.id, user_id=self.requester_user_id,
+            )
+        except flows.FlowUnavailable as exc:
+            return self._fail_flow(run, workflow.name, exc.reason)
+        except InputError as exc:
+            return self._fail_flow(run, workflow.name, str(exc))
+        run.workflow_run_id = workflow_run.id
+        self.db.commit()
+        return self.workflow_outcome(run, workflow_run)
+
+    def workflow_outcome(self, run: Run, workflow_run) -> Message | None:
+        """Show where a workflow started from chat stands: its result, its error, or that it waits."""
+        name = workflow_run.workflow_name
+        if workflow_run.status == "failed":
+            return self._fail_flow(run, name, workflow_run.error)
+        if workflow_run.status != "done":
+            run.status = "queued"  # waiting for the owner, like a paused flow (AD-76)
+            run.finished_at = None
+            self.db.commit()
+            self.emit("run_done", {"run_id": run.id, "status": "queued", "reply_message_id": None, "error": ""})
+            return None
+        reply = Message(
+            project_id=run.message.project_id, sender_type="system",
+            content=f"@flow:{name} finished:\n\n{workflow_run.output}", task_id=run.task_id,
+        )
+        self.db.add(reply)
+        self.db.flush()
+        run.reply_message_id = reply.id
+        run.output = workflow_run.output
+        run.error = ""
+        run.status = "done"
+        run.finished_at = utcnow()
+        self.db.commit()
+        self.emit("run_done", {"run_id": run.id, "status": "done", "reply_message_id": reply.id, "error": ""})
+        self.emit_message(reply)
+        return reply
 
     def resume_flow(self, run_id: int) -> Message | None:
         """AD-76: the owner approved a paused flow run; check it again and call it."""

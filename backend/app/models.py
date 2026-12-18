@@ -156,6 +156,10 @@ class Run(Base):
     flow_id: Mapped[int | None] = mapped_column(
         ForeignKey("flows.id", ondelete="SET NULL", use_alter=True), index=True, default=None
     )
+    # The workflow run a @flow message started, when the flow is one of the project's own workflows (AD-117).
+    workflow_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("workflow_runs.id", ondelete="SET NULL", use_alter=True), index=True, default=None
+    )
 
     message: Mapped[Message] = relationship(back_populates="runs", foreign_keys=[message_id])
     agent: Mapped[Agent | None] = relationship()

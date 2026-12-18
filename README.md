@@ -4,23 +4,26 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-51-engine-tests`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-117-workflow-api`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-51: workflow engine tests**
+**AD-117: workflow save, list, publish and test-run API**
 
-Before: the engine was tested through agents, webhooks and the API, so its own rules were spread across several files.
+Before: a workflow could only be made in code, and `@flow:name` in chat only reached n8n flows.
 
-After: one suite tests the engine on its own with fake steps, so it runs in seconds and doesn't need a model, the network or the API. CI runs it on SQLite and on Postgres.
+After: the API can save a workflow as a draft, publish it so `@flow:name` runs it from chat, and test-run the draft with sample inputs to see each step's output.
 
-- **Ordering:** steps run in the order written; inputs, `{{previous}}` and earlier steps' outputs reach the right step; an empty workflow and a 20-step one both finish.
-- **Failure:** a failed step stops the run where it happened, and an unexpected error never shows its details.
-- **Retry:** a failed run carries on from the failed step without running earlier ones; only a failed run can be retried, and only once at a time; step retries stop early for errors a retry can't fix.
-- **Approval pauses:** a pause stops the run; approving carries it on, rejecting stops it, and a second decision doesn't count.
-- **Tests:** `tests/test_workflow_engine.py` (24 tests). The engine suite as a whole is `tests/test_workflow_*.py` (84 tests).
+- **Endpoints:** `GET`/`POST /api/projects/{id}/workflows`, and `GET`, `PATCH`, `DELETE /api/workflows/{id}`, `POST /api/workflows/{id}/publish` and `POST /api/workflows/{id}/test-run`. Reading is open to any member; changing, publishing and test runs need an owner or admin (`edit_flows`).
+- **Draft and published:** saving changes only the draft. Chat keeps running the published version, and `has_unpublished_changes` shows when the two differ.
+- **Publishing checks:** a workflow needs at least one step, its agents must be in the project and its webhook addresses on the allowlist. Each problem comes back with the step it's on.
+- **One name each:** a workflow and an n8n flow in the same project can't share a name, so `@flow:name` always means one thing.
+- **From chat:** inputs are read from `name: value` lines, like a flow's. The result is posted as `@flow:name finished`; a run that waits for an approval finishes in chat once approved, and so does a run that is retried. The chat run links to the workflow run (`workflow_run_id`, migration `0025`).
+- **Test runs:** run the draft, not the published version, are marked as tests in the run history and post nothing in chat.
+- **Code:** `app/routes/workflows.py`, `app/workflows/store.py`, `app/chat/service.py`.
+- **Tests:** `tests/test_workflow_api.py` (24 tests), and the isolation sweep now covers workflows.
 
 ## Built so far
 
@@ -149,6 +152,7 @@ V2, sprint 3 (workflow engine):
 3. AD-49: Step types: agent, webhook and approval
 4. AD-50: Run history and retries
 5. AD-51: Workflow engine tests
+6. AD-117: Workflow save, list, publish and test-run API
 
 ## Run it
 

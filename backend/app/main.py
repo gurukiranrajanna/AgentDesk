@@ -30,6 +30,7 @@ from app.routes import (
     summons,
     tasks,
     workflow_runs,
+    workflows,
     workspaces,
 )
 from app.routes import settings as settings_routes
@@ -73,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(summons.router)
     app.include_router(workspaces.router)
     app.include_router(workflow_runs.router)
+    app.include_router(workflows.router)
     return app
 
 
