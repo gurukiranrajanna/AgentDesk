@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useReducer, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Bot, CircleCheck, FlaskConical, Globe, Rocket } from "lucide-react";
+import { ArrowLeft, Bot, CircleCheck, FlaskConical, Globe, History, Rocket } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { keys, useAgents, useProjectId } from "@/lib/hooks";
@@ -85,7 +85,7 @@ function Builder({ workflow }: { workflow: Workflow }) {
       client.setQueryData(keys.workflowRun(pid, run.id), run);
       setRunId(run.id);
       setTested(JSON.stringify(def));
-      void client.invalidateQueries({ queryKey: keys.workflowRuns(pid), exact: true });
+      void client.invalidateQueries({ queryKey: keys.workflowRunList(pid, workflow.id) });
     },
   });
   const run = useQuery({
@@ -123,6 +123,12 @@ function Builder({ workflow }: { workflow: Workflow }) {
           {publish.isPending ? "Publishing…" : save.isPending ? "Saving…" : dirty ? "Changes not saved" : "All changes saved"}
         </span>
         <div className="ml-auto flex gap-2">
+          <Link
+            to={`/projects/${pid}/workflows/${workflow.id}/runs`}
+            className="inline-flex items-center gap-1 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <History className="size-4" aria-hidden="true" /> Run history
+          </Link>
           <Button variant="outline" disabled={!dirty || busy} onClick={() => save.mutate()}>
             Save draft
           </Button>

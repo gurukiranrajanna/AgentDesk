@@ -4,25 +4,23 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-56-builder-checks`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-113-run-history`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-56: builder checks before publishing**
+**AD-113: workflow run history**
 
-Before: a workflow whose arrows went round in a loop, or left a step out, could still be published, and problems only showed up when publishing.
+Before: a workflow's past runs, and retrying a failed one, were only reachable through the API.
 
-After: the builder checks the workflow as you build it and lists what would stop it publishing. Publish stays off until the list is empty, and the server refuses the same problems.
+After: Run history in the builder lists every run of the workflow, newest first, from chat and from test runs. Pick a run to see its inputs, each step's last try with its output or error, and the final output. A failed step has a Retry from this step button.
 
-- **Loops:** arrows that go round in a loop are named step by step, and a workflow with a loop can't be published.
-- **Loose steps:** a step with no arrows, or steps split into separate lines, is flagged.
-- **References and agents:** `{{inputs.x}}` with no input called x, `{{steps.y}}` for a step that hasn't run yet, and agents not in the project are flagged.
-- **Finding them:** each problem step is marked on the canvas, and pressing a problem opens that step's settings.
-- **Server:** publishing a drawn workflow checks the arrows join every step in one line in run order. Workflows saved through the API without a layout aren't affected.
-- **Code:** `frontend/src/components/workflow/checks.ts`, and `layout_problems` in `backend/app/workflows/definition.py`, used by `publish_problems` in `backend/app/routes/workflows.py`.
-- **Tests:** `checks.test.ts` (4), `WorkflowChecks.test.tsx` (2), 4 new tests in `backend/tests/test_workflow_api.py` and 4 in `backend/tests/test_workflow_definition.py`.
+- **Retry:** it carries on from the failed step; the steps before keep their outputs. The view checks again every few seconds while the run is going, and shows the new try.
+- **Waiting runs:** a run waiting for an approval links to Approvals.
+- **Older runs:** Show older runs loads the next page.
+- **Code:** `frontend/src/pages/project/WorkflowRunsPage.tsx` (route `workflows/:workflowId/runs`) and `components/workflow/StepResults.tsx`, now shared with the test run panel. The run history and retry endpoints came in AD-50.
+- **Tests:** `WorkflowRunsPage.test.tsx` (4).
 
 ## Built so far
 
@@ -161,6 +159,7 @@ V2, sprint 4 (visual builder):
 4. AD-54: Save and publish workflows
 5. AD-55: Test run from the builder
 6. AD-56: Builder validation
+7. AD-113: Workflow run history view
 
 ## Run it
 

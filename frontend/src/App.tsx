@@ -14,6 +14,7 @@ import { BoardPage } from "@/pages/project/BoardPage";
 import { TaskPage } from "@/pages/project/TaskPage";
 import { ArtifactPage } from "@/pages/project/ArtifactPage";
 import { WorkflowsPage } from "@/pages/project/WorkflowsPage";
+import { WorkflowRunsPage } from "@/pages/project/WorkflowRunsPage";
 import { WorkflowBuilderPage } from "@/pages/project/WorkflowBuilderPage";
 import { ProjectsPage } from "@/pages/ProjectsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
@@ -48,6 +49,7 @@ export const routes: RouteObject[] = [
               { path: "agents", element: <AgentsPage /> },
               { path: "workflows", element: <WorkflowsPage /> },
               { path: "workflows/:workflowId", element: <WorkflowBuilderPage /> },
+              { path: "workflows/:workflowId/runs", element: <WorkflowRunsPage /> },
             ],
           },
         ],
