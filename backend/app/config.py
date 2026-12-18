@@ -58,6 +58,15 @@ class Settings(BaseSettings):
     # "Authorization: Bearer <this secret>" instead of AgentDesk timing backups itself. Setting it turns off
     # the in-process nightly job, which never fires on a host that sleeps or restarts.
     backup_cron_secret: SecretStr | None = None
+    # AD-149: on Postgres, backups are pg_dump files in an S3-compatible bucket (S3, R2, B2...). The endpoint is
+    # for anything but Amazon S3, e.g. https://<account>.r2.cloudflarestorage.com. Empty keys use the host's own
+    # credentials (an IAM role). AGENTDESK_BACKUP_KEEP sets how many daily dumps are kept.
+    backup_s3_bucket: str = ""
+    backup_s3_prefix: str = "agentdesk-backups"
+    backup_s3_endpoint_url: str = ""
+    backup_s3_region: str = ""
+    backup_s3_access_key_id: str = ""
+    backup_s3_secret_access_key: SecretStr | None = None
     # AD-37: who may make an account after the first one. "invite" needs a valid invite to their email;
     # "open" lets anyone sign up and get a workspace of their own.
     signup: Literal["invite", "open"] = "invite"
