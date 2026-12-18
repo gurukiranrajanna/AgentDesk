@@ -4,23 +4,24 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-114-connections-settings`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-64-mobile-layouts`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-114: Slack and WhatsApp connection settings**
+**AD-64: phone-size layouts**
 
-Before: the Connections page had Slack only, and the Settings page didn't say how Slack stood.
+Before: on a phone the rail, the project sidebar and the chat sat side by side, so the chat was squeezed and parts of the page scrolled sideways.
 
-After: Settings > Connections shows each chat app and how it stands, and the Settings page sums it up.
+After: the chat and approvals screens, in the redesigned look, fit a phone screen.
 
-- **Slack:** shows Active (or Needs reconnecting), the workspace it's connected to, the channel linked to each project (AD-58) and the notifications channel (AD-61), which an owner or admin can change or turn off there.
-- **WhatsApp:** has its place on the page, marked "Not available yet". It connects there once WhatsApp support (AD-62) is built.
-- **Settings page:** the Connections card says, for example, "Slack: connected to Acme, notifications in #alerts."
-- **Code:** `frontend/src/pages/ConnectionsPage.tsx` and `frontend/src/pages/SettingsPage.tsx`.
-- **Tests:** the AD-114 tests in `frontend/src/pages/ConnectionsPage.test.tsx` ("shows Slack as active with its notify channel, and WhatsApp as not available yet", "sums up the connections on the settings page").
+- **App bar:** on a phone, the rail (Approvals, Team, Audit log, Settings, Sign out) moves to a bar along the bottom of the screen.
+- **Project menu:** the project sidebar (sections, team and flows) is hidden on a phone. The menu button above the page opens it as a drawer, which closes when you pick a section.
+- **Chat and approvals:** less padding at the sides, message bubbles and approval cards use the full width, and the @ suggestions list fits the screen.
+- **Wider screens:** unchanged. The phone layout applies below 768 pixels wide.
+- **Code:** `frontend/src/components/AppShell.tsx`, `frontend/src/pages/ProjectPage.tsx`, `frontend/src/pages/project/ChatPage.tsx` and `frontend/src/pages/ApprovalsPage.tsx`.
+- **Tests:** `frontend/src/pages/project/MobileMenu.test.tsx`; the end-to-end demo (`frontend/e2e/v1-demo.spec.ts`) now also checks the chat and approvals at 390 pixels wide, with nothing scrolling sideways.
 
 ## Built so far
 
@@ -170,6 +171,10 @@ V2, sprint 5 (Slack):
 4. AD-60: Slack threads and project chats stay in step, both ways.
 5. AD-61: new approvals and finished workflow runs are posted to a Slack channel you pick.
 6. AD-114: Settings > Connections shows each chat app and how it stands.
+
+V2, sprint 6 (Mobile and launch):
+
+1. AD-64: the chat and approvals screens fit a phone screen.
 
 ## Run it
 
