@@ -132,7 +132,7 @@ V2, workspace follow-ups:
 2. AD-109: Sign-up page for invited people
 3. AD-110: Workspace members and invites page
 
-V2 sprint 2, cross-project mentions::
+V2 sprint 2, cross-project mentions:
 
 1. AD-41: Cross-project @ resolver
 
