@@ -13,6 +13,8 @@ import { ArtifactsPage } from "@/pages/project/ArtifactsPage";
 import { BoardPage } from "@/pages/project/BoardPage";
 import { TaskPage } from "@/pages/project/TaskPage";
 import { ArtifactPage } from "@/pages/project/ArtifactPage";
+import { WorkflowsPage } from "@/pages/project/WorkflowsPage";
+import { WorkflowBuilderPage } from "@/pages/project/WorkflowBuilderPage";
 import { ProjectsPage } from "@/pages/ProjectsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { ApprovalsPage } from "@/pages/ApprovalsPage";
@@ -44,6 +46,8 @@ export const routes: RouteObject[] = [
               { path: "artifacts", element: <ArtifactsPage /> },
               { path: "artifacts/:artifactId", element: <ArtifactPage /> },
               { path: "agents", element: <AgentsPage /> },
+              { path: "workflows", element: <WorkflowsPage /> },
+              { path: "workflows/:workflowId", element: <WorkflowBuilderPage /> },
             ],
           },
         ],

@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { Columns3, FileText, MessageSquare, Play, Users } from "lucide-react";
+import { Columns3, FileText, MessageSquare, Play, Users, Workflow } from "lucide-react";
 import { useAgents, useProject, useProjectId } from "@/lib/hooks";
 import { ProjectStreamContext, useProjectApprovals } from "@/lib/live";
 import { useMessageStream } from "@/lib/stream";
@@ -16,6 +16,7 @@ const sections = [
   { to: "board", label: "Board", icon: Columns3 },
   { to: "artifacts", label: "Artifacts", icon: FileText },
   { to: "agents", label: "Agents", icon: Users },
+  { to: "workflows", label: "Workflows", icon: Workflow },
 ];
 
 const heading = "mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground";

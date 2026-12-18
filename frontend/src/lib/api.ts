@@ -177,6 +177,15 @@ export const api = {
     approve: (id: number) => post<T.Approval>(`/api/approvals/${id}/approve`),
     reject: (id: number) => post<T.Approval>(`/api/approvals/${id}/reject`),
   },
+  workflows: {
+    list: (pid: number) => get<T.Workflow[]>(`${p(pid)}/workflows`),
+    get: (id: number) => get<T.Workflow>(`/api/workflows/${id}`),
+    create: (pid: number, body: { name: string; description?: string; definition?: T.WorkflowDefinition }) =>
+      post<T.Workflow>(`${p(pid)}/workflows`, body),
+    update: (id: number, body: Partial<Pick<T.Workflow, "name" | "description" | "definition">>) =>
+      patch<T.Workflow>(`/api/workflows/${id}`, body),
+    remove: (id: number) => del(`/api/workflows/${id}`),
+  },
   flows: {
     list: (pid: number, includeUnavailable = false) =>
       get<T.Flow[]>(`${p(pid)}/flows${query({ include_unavailable: includeUnavailable ? "true" : undefined })}`),

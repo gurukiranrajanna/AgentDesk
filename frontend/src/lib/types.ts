@@ -284,3 +284,31 @@ export interface SummonFilters {
   from?: string;
   to?: string;
 }
+
+/** A workflow step as the builder edits it (AD-47). */
+export type WorkflowStep =
+  | { id: string; name?: string; type: "agent"; agent: string; prompt: string; retries?: number }
+  | { id: string; name?: string; type: "webhook"; url: string; body?: string; retries?: number }
+  | { id: string; name?: string; type: "approval"; message: string };
+
+export type WorkflowStepType = WorkflowStep["type"];
+
+export interface WorkflowDefinition {
+  inputs: FlowInput[];
+  steps: WorkflowStep[];
+}
+
+/** A project's own workflow (AD-117): the draft, what chat runs, and whether they differ. */
+export interface Workflow {
+  id: number;
+  project_id: number;
+  name: string;
+  handle: string;
+  description: string;
+  definition: WorkflowDefinition;
+  published_definition: WorkflowDefinition | null;
+  published_at: string | null;
+  has_unpublished_changes: boolean;
+  created_at: string;
+  updated_at: string;
+}
