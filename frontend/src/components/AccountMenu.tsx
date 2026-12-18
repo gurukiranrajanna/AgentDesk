@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { NavLink, useNavigate } from "react-router-dom";
-import { Inbox, LogOut, Settings } from "lucide-react";
+import { Inbox, LogOut, Settings, Users } from "lucide-react";
 import { api } from "@/lib/api";
 import { resetSession } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -47,6 +47,10 @@ export function TopNav() {
             <span className="sr-only"> waiting</span>
           </span>
         )}
+      </NavLink>
+      <NavLink to="/workspace" className={({ isActive }) => cn(item, isActive && active)}>
+        <Users className="size-5" aria-hidden="true" />
+        Team
       </NavLink>
       <div className="mt-auto flex flex-col items-center gap-1">
         <NavLink to="/settings" className={({ isActive }) => cn(item, isActive && active)}>

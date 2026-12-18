@@ -23,6 +23,42 @@ export interface Workspace {
   current: boolean;
 }
 
+export interface Member {
+  user_id: number;
+  email: string;
+  role: WorkspaceRole;
+}
+
+/** The workspace you're working in, with its members and what your role lets you do (AD-110). */
+export interface CurrentWorkspace {
+  id: number;
+  name: string;
+  role: WorkspaceRole;
+  members: Member[];
+  permissions: string[];
+}
+
+/** An invite as owners and admins see it. The token is only in InviteCreated, once. */
+export interface Invite {
+  id: number;
+  email: string;
+  role: InviteRole;
+  status: InviteStatus;
+  created_at: string;
+  expires_at: string;
+  invited_by: string | null;
+  accepted_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface InviteCreated {
+  id: number;
+  email: string;
+  role: InviteRole;
+  expires_at: string;
+  token: string;
+}
+
 /** What an invite link is for, shown before anyone signs in (AD-109). */
 export interface InvitePreview {
   workspace_name: string;

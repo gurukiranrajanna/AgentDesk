@@ -16,6 +16,7 @@ import { ArtifactPage } from "@/pages/project/ArtifactPage";
 import { ProjectsPage } from "@/pages/ProjectsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { ApprovalsPage } from "@/pages/ApprovalsPage";
+import { WorkspacePage } from "@/pages/WorkspacePage";
 
 export const routes: RouteObject[] = [
   { path: "/login", element: <LoginPage /> },
@@ -30,6 +31,7 @@ export const routes: RouteObject[] = [
           { path: "/", element: <ProjectsPage /> },
           { path: "/settings", element: <SettingsPage /> },
           { path: "/approvals", element: <ApprovalsPage /> },
+          { path: "/workspace", element: <WorkspacePage /> },
           {
             path: "/projects/:projectId",
             element: <ProjectPage />,

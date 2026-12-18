@@ -4,23 +4,23 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-109-signup-page`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-110-members-page`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-109: sign-up page for invited people**
+**AD-110: workspace members and invites page**
 
-Before: the backend could make an account from an invite, but the web app had no page for it. Someone with an invite link had nowhere to open it.
+Before: workspaces, roles and invites worked in the API, but the web app had no page for them. Inviting someone meant calling the API by hand.
 
-After: an invite link opens a page that says which workspace it's for. A new person makes their account there and lands in that workspace. Someone who already has an account signs in and joins with one click.
+After: a new Team page in the left rail shows the workspace's members and invites. Owners and admins invite people and get the link to send. An invite shows as pending and can be revoked.
 
-- **Invite link:** `/invite/<token>` shows the workspace name and the role. The email is the invite's and can't be changed. "Sign in to join" goes to the login page and comes back to the invite afterwards.
-- **Joining while signed in:** a "Join" button adds the account to the workspace and switches to it. If the invite is for another email address, the page says so.
-- **Links that can't be used:** an expired, cancelled or already used invite says so and shows no form. A wrong link says it doesn't work.
-- **Open sign-up:** when `AGENTDESK_SIGNUP=open`, the login page shows "Create an account", and `/signup` makes an account with a workspace of its own. When sign-up is by invite (the default), `/signup` says to ask for an invite.
-- **Tests:** `frontend/src/pages/InvitePage.test.tsx` (13 tests).
+- **Members:** everyone sees who's in the workspace and their role, with "(you)" by their own name. Owners change roles from a dropdown. Owners and admins remove people after a second click. Only an owner can remove an owner, and the page shows the reason when the API refuses, such as removing the last owner.
+- **Invites:** enter an email and a role (member or admin). The link (`/invite/<token>`) is shown once, with a Copy button, because AgentDesk keeps only a hash of the token. The list shows each invite as pending, accepted, expired or revoked, with dates and who sent it. Pending invites have a Revoke button.
+- **Rename:** owners and admins can rename the workspace.
+- **Members' view:** a member sees the people and roles only. The page doesn't ask for the invite list, which members can't read.
+- **Tests:** `frontend/src/pages/WorkspacePage.test.tsx` (10 tests).
 
 ## Built so far
 
@@ -129,6 +129,7 @@ V2, workspace follow-ups:
 
 1. AD-116: List and revoke workspace invites
 2. AD-109: Sign-up page for invited people
+3. AD-110: Workspace members and invites page
 
 ## Run it
 

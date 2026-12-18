@@ -84,6 +84,16 @@ export const api = {
     logout: () => post<void>("/api/auth/logout"),
     me: () => get<T.Me>("/api/auth/me"),
   },
+  workspace: {
+    current: () => get<T.CurrentWorkspace>("/api/workspace"),
+    rename: (name: string) => patch<T.CurrentWorkspace>("/api/workspace", { name }),
+    setRole: (userId: number, role: T.WorkspaceRole) =>
+      patch<T.CurrentWorkspace>(`/api/workspace/members/${userId}`, { role }),
+    removeMember: (userId: number) => del(`/api/workspace/members/${userId}`),
+    invites: () => get<T.Invite[]>("/api/workspace/invites"),
+    invite: (email: string, role: T.InviteRole) => post<T.InviteCreated>("/api/workspace/invites", { email, role }),
+    revokeInvite: (id: number) => request<T.Invite>("DELETE", `/api/workspace/invites/${id}`),
+  },
   invites: {
     preview: (token: string) => get<T.InvitePreview>(`/api/invites/${encodeURIComponent(token)}`),
     accept: (token: string) => post<T.Workspace>("/api/invites/accept", { token }),
