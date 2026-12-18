@@ -154,6 +154,14 @@ class SummonOut(BaseModel):
     run_id: int | None
 
 
+class SummonPage(BaseModel):
+    """A page of the workspace's summon log, newest first (AD-118)."""
+
+    items: list[SummonOut]
+    next_before_id: int | None  # pass as before_id for the next page; None on the last page
+    timezone: str  # the time zone the from and to dates were read in
+
+
 PROVIDERS = ("anthropic",)
 
 
