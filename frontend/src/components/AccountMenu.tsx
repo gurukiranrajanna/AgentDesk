@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { NavLink, useNavigate } from "react-router-dom";
 import { Inbox, LogOut, Settings } from "lucide-react";
 import { api } from "@/lib/api";
-import { authKey } from "@/lib/auth";
+import { resetSession } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 const item =
@@ -15,8 +15,7 @@ export function SignOutButton() {
   const signOut = useMutation({
     mutationFn: api.auth.logout,
     onSettled: () => {
-      client.clear();
-      client.setQueryData(authKey, { setup_needed: false, signed_in: false });
+      resetSession(client, false);
       navigate("/login", { replace: true });
     },
   });

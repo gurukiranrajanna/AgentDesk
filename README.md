@@ -4,23 +4,23 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-116-invite-api`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-109-signup-page`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-116: list and revoke workspace invites**
+**AD-109: sign-up page for invited people**
 
-Before: an owner or admin could send an invite, but couldn't see the invites already sent or stop one before it was used.
+Before: the backend could make an account from an invite, but the web app had no page for it. Someone with an invite link had nowhere to open it.
 
-After: owners and admins can list the workspace's invites with their status, and revoke one that's still open, so its link stops working.
+After: an invite link opens a page that says which workspace it's for. A new person makes their account there and lands in that workspace. Someone who already has an account signs in and joins with one click.
 
-- **List:** `GET /api/workspace/invites` returns the invites newest first, with who sent each one and its status: `valid`, `expired`, `accepted` or `revoked`. Add `?status=valid` (or another status) to see only those. The token is never shown again after the invite is created.
-- **Revoke:** `DELETE /api/workspace/invites/{id}` revokes an open or expired invite. Revoking twice is harmless. An accepted invite can't be revoked: remove the member instead.
-- **Accepting:** a revoked invite can't be accepted, and an accepted one adds the person to the workspace, as before.
-- **Who can:** owners and admins. Members get a 403. Invites from another workspace answer 404, and the isolation suite now checks the new routes too.
-- **Tests:** `tests/test_invite_api.py`, plus an invite in the isolation suite's workspace A.
+- **Invite link:** `/invite/<token>` shows the workspace name and the role. The email is the invite's and can't be changed. "Sign in to join" goes to the login page and comes back to the invite afterwards.
+- **Joining while signed in:** a "Join" button adds the account to the workspace and switches to it. If the invite is for another email address, the page says so.
+- **Links that can't be used:** an expired, cancelled or already used invite says so and shows no form. A wrong link says it doesn't work.
+- **Open sign-up:** when `AGENTDESK_SIGNUP=open`, the login page shows "Create an account", and `/signup` makes an account with a workspace of its own. When sign-up is by invite (the default), `/signup` says to ask for an invite.
+- **Tests:** `frontend/src/pages/InvitePage.test.tsx` (13 tests).
 
 ## Built so far
 
@@ -128,6 +128,7 @@ V2, sprint 1 (users and workspaces):
 V2, workspace follow-ups:
 
 1. AD-116: List and revoke workspace invites
+2. AD-109: Sign-up page for invited people
 
 ## Run it
 

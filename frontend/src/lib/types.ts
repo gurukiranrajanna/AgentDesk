@@ -8,6 +8,27 @@ export interface Me {
 export interface AuthStatus {
   setup_needed: boolean;
   signed_in: boolean;
+  /** "open" lets anyone make an account; "invite" needs an invite link (AD-109). */
+  signup?: "invite" | "open";
+}
+
+export type WorkspaceRole = "owner" | "admin" | "member";
+export type InviteRole = "admin" | "member";
+export type InviteStatus = "valid" | "expired" | "accepted" | "revoked";
+
+export interface Workspace {
+  id: number;
+  name: string;
+  role: WorkspaceRole;
+  current: boolean;
+}
+
+/** What an invite link is for, shown before anyone signs in (AD-109). */
+export interface InvitePreview {
+  workspace_name: string;
+  email: string;
+  role: InviteRole;
+  status: InviteStatus;
 }
 
 export interface Project {

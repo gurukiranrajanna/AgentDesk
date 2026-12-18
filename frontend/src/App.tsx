@@ -4,6 +4,8 @@ import { AppShell } from "@/components/AppShell";
 import { TopNav } from "@/components/AccountMenu";
 import { RequireOwner } from "@/lib/auth";
 import { LoginPage } from "@/pages/LoginPage";
+import { SignUpPage } from "@/pages/SignUpPage";
+import { InvitePage } from "@/pages/InvitePage";
 import { ProjectPage } from "@/pages/ProjectPage";
 import { ChatPage } from "@/pages/project/ChatPage";
 import { AgentsPage } from "@/pages/project/AgentsPage";
@@ -17,6 +19,8 @@ import { ApprovalsPage } from "@/pages/ApprovalsPage";
 
 export const routes: RouteObject[] = [
   { path: "/login", element: <LoginPage /> },
+  { path: "/signup", element: <SignUpPage /> },
+  { path: "/invite/:token", element: <InvitePage /> },
   {
     element: <RequireOwner />,
     children: [

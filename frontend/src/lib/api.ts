@@ -79,8 +79,14 @@ export const api = {
     status: () => get<T.AuthStatus>("/api/auth/status"),
     setup: (email: string, password: string) => post<T.Me>("/api/auth/setup", { email, password }),
     login: (email: string, password: string) => post<T.Me>("/api/auth/login", { email, password }),
+    signup: (email: string, password: string, inviteToken?: string) =>
+      post<T.Me>("/api/auth/signup", { email, password, invite_token: inviteToken ?? null }),
     logout: () => post<void>("/api/auth/logout"),
     me: () => get<T.Me>("/api/auth/me"),
+  },
+  invites: {
+    preview: (token: string) => get<T.InvitePreview>(`/api/invites/${encodeURIComponent(token)}`),
+    accept: (token: string) => post<T.Workspace>("/api/invites/accept", { token }),
   },
   projects: {
     list: () => get<T.Project[]>("/api/projects"),
