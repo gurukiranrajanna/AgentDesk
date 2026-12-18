@@ -58,6 +58,14 @@ class Settings(BaseSettings):
     # "open" lets anyone sign up and get a workspace of their own.
     signup: Literal["invite", "open"] = "invite"
 
+    # AD-57: the address people and Slack reach this AgentDesk at, e.g. https://desk.example.com or a tunnel.
+    # Slack's OAuth redirect, events and button presses all come back to it. Empty keeps the install local only.
+    public_url: str = ""
+    # AD-57: from the Slack app's Basic Information page. All three are needed before Slack can be connected.
+    slack_client_id: str = ""
+    slack_client_secret: SecretStr | None = None
+    slack_signing_secret: SecretStr | None = None
+
 
 def check_required_secrets(settings: Settings) -> None:
     missing = [env for field, env in REQUIRED_SECRETS.items() if not _value(getattr(settings, field))]
@@ -66,6 +74,14 @@ def check_required_secrets(settings: Settings) -> None:
             "AgentDesk cannot start: set " + ", ".join(missing) + " in the environment or in backend/.env. "
             "See backend/.env.example for how to generate them."
         )
+
+
+def slack_configured(settings: Settings) -> bool:
+    """AD-57: Slack can be connected only once the server has the app's credentials and a public address."""
+    return bool(
+        settings.public_url.strip() and settings.slack_client_id.strip()
+        and _value(settings.slack_client_secret) and _value(settings.slack_signing_secret)
+    )
 
 
 def _value(secret: SecretStr | None) -> str:

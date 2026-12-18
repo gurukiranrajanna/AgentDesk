@@ -544,3 +544,30 @@ class WorkflowStepRun(Base):
     @property
     def cost_usd(self) -> float:
         return round((self.cost_micros or 0) / 1_000_000, 6)
+
+
+SLACK_INSTALL_STATUSES = ("active", "broken")
+
+
+class SlackInstall(Base):
+    """The Slack workspace connected to an AgentDesk workspace (AD-57).
+
+    One Slack workspace per AgentDesk workspace. The bot token is stored encrypted with the master key,
+    like an LLM key (AD-15), and never leaves the server.
+    """
+
+    __tablename__ = "slack_installs"
+    __table_args__ = (CheckConstraint(_in("status", SLACK_INSTALL_STATUSES), name="status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), unique=True)
+    team_id: Mapped[str] = mapped_column(String(32), unique=True)
+    team_name: Mapped[str] = mapped_column(String(120), default="")
+    bot_user_id: Mapped[str] = mapped_column(String(32), default="")
+    encrypted_token: Mapped[str] = mapped_column(Text)
+    scopes: Mapped[str] = mapped_column(Text, default="")
+    # broken means Slack refused the token (the app was removed, or the token revoked); error says what Slack said.
+    status: Mapped[str] = mapped_column(String(10), default="active")
+    error: Mapped[str] = mapped_column(Text, default="")
+    installed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)

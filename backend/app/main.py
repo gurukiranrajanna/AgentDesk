@@ -26,6 +26,7 @@ from app.routes import (
     messages,
     projects,
     runs,
+    slack,
     summary,
     summons,
     tasks,
@@ -51,7 +52,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.runner_factory = make_runner_factory(settings)  # AD-17/AD-18
     app.state.streams = StreamHub()  # AD-91
     app.state.flow_transport = None  # AD-30: tests swap in a fake n8n
-    security_net.install(app, settings.cors_origins)
+    app.state.slack_transport = None  # AD-57: tests swap in a fake Slack
+    security_net.install(app, settings.cors_origins, settings.public_url)
     errors.install(app)
     csrf.install(app)
     headers.install(app)
@@ -75,6 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(workspaces.router)
     app.include_router(workflow_runs.router)
     app.include_router(workflows.router)
+    app.include_router(slack.router)
     return app
 
 

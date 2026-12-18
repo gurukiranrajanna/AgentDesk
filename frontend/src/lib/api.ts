@@ -84,6 +84,11 @@ export const api = {
     logout: () => post<void>("/api/auth/logout"),
     me: () => get<T.Me>("/api/auth/me"),
   },
+  slack: {
+    status: () => get<T.SlackStatus>("/api/slack"),
+    install: () => post<{ url: string }>("/api/slack/install"),
+    disconnect: () => del("/api/slack"),
+  },
   workspace: {
     current: () => get<T.CurrentWorkspace>("/api/workspace"),
     rename: (name: string) => patch<T.CurrentWorkspace>("/api/workspace", { name }),

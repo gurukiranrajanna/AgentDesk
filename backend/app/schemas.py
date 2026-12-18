@@ -634,3 +634,19 @@ class WorkflowOut(Out):
     def has_unpublished_changes(self) -> bool:
         """True when the draft isn't what chat runs (never published counts)."""
         return self.published_definition != self.definition
+
+
+class SlackStatus(Out):
+    """AD-57: whether Slack can be connected here, and the connection if there is one."""
+
+    configured: bool  # the server has the Slack app's credentials and a public address
+    connected: bool
+    status: Literal["active", "broken"] | None = None
+    team_name: str = ""
+    error: str = ""
+    connected_at: datetime | None = None
+    can_manage: bool = False  # the caller may connect, change or disconnect it
+
+
+class SlackInstallLink(Out):
+    url: str

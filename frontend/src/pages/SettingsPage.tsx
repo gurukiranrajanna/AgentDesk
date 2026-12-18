@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { api, ApiError } from "@/lib/api";
 import type { KeyTestResult, LlmKey, Settings } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,15 @@ export function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-6">
       <h1 className="text-2xl font-semibold">Settings</h1>
+      <Card className="flex items-center justify-between gap-4">
+        <div>
+          <h2 className="font-semibold">Connections</h2>
+          <p className="text-sm text-muted-foreground">Connect Slack to talk to your agents there.</p>
+        </div>
+        <Link to="/settings/connections" className="text-sm font-medium text-primary hover:underline">
+          Open connections
+        </Link>
+      </Card>
       <KeysSection />
       <SpendSection />
     </div>

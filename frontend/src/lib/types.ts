@@ -367,3 +367,14 @@ export interface WorkflowRunPage {
   items: WorkflowRun[];
   next_before_id: number | null;
 }
+
+/** AD-57: the workspace's Slack connection. */
+export interface SlackStatus {
+  configured: boolean;
+  connected: boolean;
+  status: "active" | "broken" | null;
+  team_name: string;
+  error: string;
+  connected_at: string | null;
+  can_manage: boolean;
+}
