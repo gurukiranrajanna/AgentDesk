@@ -21,6 +21,8 @@ APPROVAL_STATUSES = ("pending", "approved", "rejected")
 WORKSPACE_ROLES = ("owner", "admin", "member")
 INVITE_ROLES = ("admin", "member")  # a workspace has one owner, who isn't invited
 AUDIT_ACTIONS = ("create", "update", "delete")
+# Who may summon a project's agents from another project (AD-42).
+SUMMON_POLICIES = ("anyone", "managers", "off")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -52,6 +54,7 @@ class LlmKey(Base):
 
 class Project(Base):
     __tablename__ = "projects"
+    __table_args__ = (CheckConstraint(_in("summons", SUMMON_POLICIES), name="summons"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # V2: every project belongs to one workspace (AD-36).
@@ -61,6 +64,9 @@ class Project(Base):
     # NULL means the project uses the owner's default key (AD-68).
     llm_key_id: Mapped[int | None] = mapped_column(ForeignKey("llm_keys.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    # AD-42: who may summon this project's agents from another project: anyone in the workspace, only
+    # owners and admins, or nobody.
+    summons: Mapped[str] = mapped_column(String(10), default="anyone", server_default="anyone")
 
     llm_key: Mapped["LlmKey | None"] = relationship()
     agents: Mapped[list["Agent"]] = relationship(
@@ -91,6 +97,8 @@ class Message(Base):
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     sender_type: Mapped[str] = mapped_column(String(10))
     agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"))
+    # AD-42: the person who posted a "user" message. Summons check their role.
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
     content: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
     # The task this message is about, if the owner chose one (AD-119).

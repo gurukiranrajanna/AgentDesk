@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth import require_owner
+from app.auth import Membership, current_membership, require_owner
 from app.chat.service import dispatch
 from app.deps import get_db
 from app.errors import ApiError, not_found
@@ -51,6 +51,7 @@ def post_message(
     request: Request,
     background: BackgroundTasks,
     db: Session = Depends(get_db),
+    m: Membership = Depends(current_membership),
 ):
     get_project(db, project_id)
     if body.task_id is not None:
@@ -60,7 +61,9 @@ def post_message(
                 422, "validation_error", "The task must belong to this project.",
                 [{"field": "task_id", "message": f"Task {body.task_id} is not in this project."}],
             )
-    message = Message(project_id=project_id, sender_type="user", content=body.content, task_id=body.task_id)
+    message = Message(
+        project_id=project_id, sender_type="user", content=body.content, task_id=body.task_id, user_id=m.user.id
+    )
     db.add(message)
     db.commit()
     request.app.state.streams.open(message.id)  # open now, so a browser that connects right away sees it all

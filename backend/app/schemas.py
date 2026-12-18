@@ -56,6 +56,8 @@ class ProjectUpdate(In):
     description: str | None = Field(default=None, max_length=2000)
     # Point the project at one of the owner's keys; null goes back to the default key.
     llm_key_id: int | None = None
+    # AD-42: who may summon this project's agents from other projects. Owners and admins change it.
+    summons: Literal["anyone", "managers", "off"] | None = None
 
 
 class ProjectOut(Out):
@@ -64,6 +66,7 @@ class ProjectOut(Out):
     description: str
     llm_key_id: int | None
     created_at: datetime
+    summons: str = "anyone"
 
     @computed_field
     @property
@@ -175,6 +178,7 @@ class MessageOut(Out):
     project_id: int
     sender_type: str
     agent_id: int | None
+    user_id: int | None = None
     content: str
     created_at: datetime
     task_id: int | None

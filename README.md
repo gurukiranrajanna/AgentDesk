@@ -4,24 +4,26 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-41-cross-project-resolver`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-42-summon-permissions`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-41: cross-project @ resolver**
+**AD-42: summon an agent into another project, with permissions**
 
-Before: `@project/agent` looked for a project by name, took the first match, and said "No project is called …" when it found none. Two projects whose names made the same slug were never noticed.
+Before: anyone could pull any project's agent into their chat with `@project/agent`, and nothing recorded who posted a message.
 
-After: `@project/agent` resolves to the right agent in any project of your workspace, and says so plainly when it can't.
+After: each project decides who may summon its agents from other projects. A summon that isn't allowed is refused, says why in chat, and doesn't run.
 
-- **Workspace only:** the search only sees your workspace's projects, so another workspace's agents can't be reached.
-- **Own project first:** `@shop/cto` from inside Shop is Shop's own CTO.
-- **Unclear names:** when two projects make the same slug ("Blog" and "blog!"), the reply names both and asks you to rename one, rather than guessing.
-- **Slugs:** each project in `GET /api/projects` now has its `slug`, the part you type after `@`.
-- **Directory:** `GET /api/agents?q=&limit=` lists every agent in the workspace with the `@project/handle` that reaches it, by project then handle. The chat picker (AD-46) uses it.
-- **Tests:** `tests/test_cross_project_resolver.py` (9 tests).
+- **The rule:** a project's `summons` setting is `anyone` (the default, as before), `managers` (owners and admins only) or `off`. Owners and admins change it with `PATCH /api/projects/{id}`; members get a 403.
+- **Who counts:** the role of the person whose message started the work. When an agent hands off to another project, it can't do more than that person could.
+- **Refusals:** the chat says, for example, "Only owners and admins can summon agents from Legal, so @legal/counsel didn't run." No run is recorded.
+- **Inside the project:** the rule only applies across projects. `@counsel` inside Legal always works.
+- **Who posted:** messages now record the person who posted them (`user_id`).
+- **Same agent twice:** `@counsel` and `@legal/counsel` in one message run the agent once.
+- **Migration:** `0020_summons` adds `projects.summons` and `messages.user_id`.
+- **Tests:** `tests/test_summon_permissions.py` (9 tests).
 
 ## Built so far
 
@@ -131,6 +133,7 @@ V2, workspace follow-ups:
 1. AD-116: List and revoke workspace invites
 2. AD-109: Sign-up page for invited people
 3. AD-110: Workspace members and invites page
+4. AD-42: Summon an agent into another project, with permissions
 
 V2 sprint 2, cross-project mentions:
 

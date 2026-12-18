@@ -34,7 +34,17 @@ Target = AgentTarget | FlowTarget | UnknownTarget
 
 
 def route(db: Session, project: Project, content: str) -> list[Target]:
-    return [_resolve(db, project, m) for m in parse_mentions(content)]
+    """One target per mention, except that two mentions of the same agent (@cto and @shop/cto) run it once."""
+    targets: list[Target] = []
+    seen: set[int] = set()
+    for mention in parse_mentions(content):
+        target = _resolve(db, project, mention)
+        if isinstance(target, AgentTarget):
+            if target.agent.id in seen:
+                continue
+            seen.add(target.agent.id)
+        targets.append(target)
+    return targets
 
 
 def _resolve(db: Session, project: Project, mention: Mention) -> Target:

@@ -8,6 +8,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app import approvals, flows, memory, owner_settings, tenancy, untrusted
+from app.chat import summons
 from app.chat.events import MessageStream
 from app.chat.routing import AgentTarget, FlowTarget, Target, UnknownTarget, route
 from app.config import Settings
@@ -39,6 +40,8 @@ class ChatService:
     capped: bool = False
     task_id: int | None = None
     flow_transport: object | None = None  # AD-30: an httpx transport; None means the real network
+    # AD-42: the workspace role of the person whose message started this work; summons check it.
+    requester_role: str | None = None
 
     def emit(self, name: str, data: dict) -> None:
         if self.stream is not None:
@@ -51,6 +54,7 @@ class ChatService:
             return
         project = self.db.get(Project, message.project_id)
         self.task_id = message.task_id  # AD-119: runs and replies for this message belong to its task
+        self.requester_role = summons.requester_role(self.db, project, message.user_id)
         memory.save_from_message(self.db, message)  # AD-24
         queue: deque[tuple[Message, Agent | str, int]] = deque()
         self._enqueue(queue, project, message, route(self.db, project, message.content), depth=0)
@@ -92,11 +96,18 @@ class ChatService:
         unknown = [t for t in targets if isinstance(t, UnknownTarget)]
         if unknown:
             self.unknown_handles(project, unknown)
+        refused = []
         for target in targets:
             if isinstance(target, AgentTarget):
+                reason = summons.refusal(self.db, project, target.agent, self.requester_role)
+                if reason is not None:
+                    refused.append(reason)
+                    continue
                 queue.append((trigger, target.agent, depth))
             elif isinstance(target, FlowTarget):
                 queue.append((trigger, target.name, depth))
+        if refused:
+            self.system_message(project.id, " ".join(refused))  # AD-42: a refused summon is said, not dropped
 
     def unknown_handles(self, project: Project, unknown: list[UnknownTarget]) -> Message:
         """AD-10: an @ that matches nothing gets a reply naming it, never a silent drop."""
