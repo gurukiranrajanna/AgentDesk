@@ -4,29 +4,30 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `redesign-chat-screen`, a new look for the app on top of the merged V1 code on main. It will be rewritten once this is approved and merged.
+> **Work in progress.** This README describes branch `AD-38-workspace-isolation`, part of V2 sprint 1, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**A redesigned project screen: dark "command centre" look, with the chat at the centre**
+**AD-38: every query is limited to your workspace, with checks that fail on any that isn't**
 
-Before: a light page with tabs across the top, plain boxed messages, and approvals only on their own page.
+Before: projects were limited to your workspace, but agents, chat, tasks, artifacts, approvals and the rest could still be reached by id from another workspace, and an agent could be summoned from another workspace's project.
 
-After: a dark theme with violet for actions and amber for anything that needs you. The project opens on a three-column layout: who's on the team and what they're doing, the chat, and what's going on.
+After: everything a signed-in person reads or changes is limited to the workspace they're working in, and the isolation test suite proves it for every route. Agents working in the background only see their own workspace too.
 
-- **Theme:** new colour tokens in `src/index.css` (background, surface, sidebar, rail, primary, accent, success, warning). Buttons, cards and inputs use them, so every page picks up the new look.
-- **App rail:** a slim left rail with the AgentDesk mark, Approvals (with a count of pending ones), Settings and Sign out (`AppShell.tsx`, `AccountMenu.tsx`).
-- **Project sidebar:** Chat, Board, Artifacts and Agents move from tabs to a side menu. The Team list shows each agent's avatar and whether it's working, waiting for you or idle. Flows stay listed below (`ProjectPage.tsx`).
-- **Chat:** your messages are bubbles on the right; agents' replies are cards with their avatar on the left; replies still being written show as dashed cards (`ChatPage.tsx`).
-- **Approvals in the chat:** a message that asks for your approval is an amber card with Approve and Reject buttons, and shows the result once decided. The Approvals page still works as before.
-- **Activity panel:** on wide screens, a right-hand panel shows what's running now, what's waiting for you (with a link to all approvals) and the latest artifacts.
-- **@ suggestions:** typing `@` in the message box lists matching agents and flows. Arrow keys move, Enter or Tab fills one in, Escape closes the list; Enter still sends when the list is closed.
-- The reply stream now lives on the project page (`src/lib/live.tsx`), so the sidebar can show who's working and a reply keeps streaming while you look at the board.
-- New tests in `ChatRedesign.test.tsx` cover the suggestions, the approval card, the activity panel and agent status.
-
-Mockups for this and later ideas (a visual flow builder for V2): the "AgentDesk redesign proposal" design page.
+- **How it works** (`app/tenancy.py`): signing in binds the database session to your workspace, and every database query in that session gets a filter for it, including lookups by id, related rows and bulk updates. A row in another workspace reads as missing, so routes answer 404 without checks of their own.
+- **Background work:** an agent run or flow binds its session to the workspace of the message or run it works on. Summoning `@other-project/agent` only finds projects in the same workspace.
+- **Every table is accounted for:** each one is either scoped or listed as install-wide with the reason (users, keys, workspaces, memberships, the install's settings and spend metering).
+- **Keys:** a project can only be pointed at one of your own keys. A project with no key of its own uses the default key of its workspace's first owner, never a key from another workspace.
+- **Install-wide steps:** the spend cap, time zone and backups cover every workspace, so only the account that set up AgentDesk can see or change them. (This replaces the owner-only backups and admin settings from AD-39.) Making the spend cap per workspace is a later change.
+- **The isolation suite** (`tests/test_isolation.py`):
+  - every table must be scoped or say why not;
+  - every route with an id in its path is called with another workspace's ids and must answer 404, with nothing changed;
+  - every list route is read from another workspace and must not show the first workspace's data;
+  - an agent can't be summoned across workspaces, and background work only sees its own workspace;
+  - route and chat code may not use raw SQL, which would skip the filter.
+  - Switching the filter off makes six of these tests fail, so the suite catches a regression.
 
 ## Built so far
 
@@ -120,6 +121,16 @@ Mockups for this and later ideas (a visual flow builder for V2): the "AgentDesk 
 88. AD-143: Run the Playwright end-to-end test in CI on main only
 89. AD-145: CI status badge at the top of the README
 90. Fix: chat page crash in current Chrome (scroll effect returned a Promise)
+91. Redesign: dark theme and chat-first project screen
+
+V2, sprint 1 (users and workspaces):
+
+1. AD-40: Postgres as the database, and a copy from V1 SQLite
+2. AD-74: Workspaces, workspace members and an audit log of every change
+3. AD-36: Projects belong to a workspace, with email invites
+4. AD-37: Multi-user sign-up and login
+5. AD-39: Owner, admin and member roles
+6. AD-38: Workspace-scoped queries and isolation checks
 
 ## Run it
 
@@ -130,14 +141,26 @@ cd backend
 python -m venv .venv .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 cp .env.example .env        # then fill in the values, see Settings below
-alembic upgrade head        # builds the SQLite database from migrations
+alembic upgrade head        # builds the database from migrations (SQLite by default)
 python -m app               # http://127.0.0.1:8000
 pytest -q                   # backend tests
 ```
 
+To use Postgres, set `AGENTDESK_DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/agentdesk`. To run the tests on Postgres, set `AGENTDESK_TEST_POSTGRES_URL` to a server URL whose user may create databases, e.g. `postgresql+psycopg://postgres:postgres@localhost:5432/postgres`.
+
+### Move a V1 install to Postgres
+
+```bash
+cd backend
+alembic upgrade head    # bring the SQLite file up to the latest migration first
+python -m app.dbcopy --source sqlite:///./agentdesk.db --target postgresql+psycopg://agentdesk:PASSWORD@localhost:5432/agentdesk
+```
+
+The copy builds the Postgres database from the migrations, refuses one that already has rows, and keeps every row and id (AD-40). Then set `AGENTDESK_DATABASE_URL` in `backend/.env` to the Postgres URL and start the app. Keep the SQLite file until you've checked everything is there.
+
 ### Settings
 
-Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`.
+Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`, `AGENTDESK_SIGNUP`.
 
 Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
 
@@ -164,4 +187,4 @@ Before the first `npm run e2e`, run `npx playwright install chromium`. The test 
 - `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
 - `TESTING.md` maps each testing ticket to its tests.
 - `python scripts/check_security_tests.py` (in `backend/`) checks that each security control has a test that fails without it.
-- CI runs three jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), frontend (typecheck, ESLint, unit tests, build), and security (gitleaks, pip-audit, npm audit). Pushes to main also run the end-to-end browser test.
+- CI runs four jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), backend-postgres (the same tests and migrations on Postgres 16), frontend (typecheck, ESLint, unit tests, build), and security (gitleaks, pip-audit, npm audit). Pushes to main also run the end-to-end browser test.

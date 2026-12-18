@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.db import make_engine
 from app.models import Agent, Message, Project, Run
+from tests.workspace_helpers import workspace_id
 
 
 def test_fresh_database_has_the_four_core_tables(db_url):
@@ -12,7 +13,7 @@ def test_fresh_database_has_the_four_core_tables(db_url):
 
 
 def test_handle_is_unique_within_a_project(session):
-    p = Project(name="Shop")
+    p = Project(workspace_id=workspace_id(session), name="Shop")
     session.add(p)
     session.flush()
     session.add_all([Agent(project_id=p.id, name="CEO", handle="ceo"), Agent(project_id=p.id, name="Other", handle="ceo")])
@@ -21,7 +22,7 @@ def test_handle_is_unique_within_a_project(session):
 
 
 def test_same_handle_allowed_in_different_projects(session):
-    a, b = Project(name="A"), Project(name="B")
+    a, b = Project(workspace_id=workspace_id(session), name="A"), Project(workspace_id=workspace_id(session), name="B")
     session.add_all([a, b])
     session.flush()
     session.add_all([Agent(project_id=a.id, name="CEO", handle="ceo"), Agent(project_id=b.id, name="CEO", handle="ceo")])
@@ -29,7 +30,7 @@ def test_same_handle_allowed_in_different_projects(session):
 
 
 def test_deleting_a_project_cascades_to_agents_messages_and_runs(session):
-    p = Project(name="Shop")
+    p = Project(workspace_id=workspace_id(session), name="Shop")
     session.add(p)
     session.flush()
     agent = Agent(project_id=p.id, name="CEO", handle="ceo")
@@ -49,7 +50,7 @@ def test_deleting_a_project_cascades_to_agents_messages_and_runs(session):
 
 
 def test_run_depth_cannot_exceed_three(session):
-    p = Project(name="Shop")
+    p = Project(workspace_id=workspace_id(session), name="Shop")
     session.add(p)
     session.flush()
     msg = Message(project_id=p.id, sender_type="user", content="x")

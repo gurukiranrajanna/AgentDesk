@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-from app import csrf, errors, headers, owner_settings, security_net
+from app import audit, csrf, errors, headers, owner_settings, security_net, tenancy
 from app.backup import NightlyBackup
 from app.chat.events import StreamHub
 from app.config import Settings, check_required_secrets, get_settings
@@ -27,6 +27,7 @@ from app.routes import (
     runs,
     summary,
     tasks,
+    workspaces,
 )
 from app.routes import settings as settings_routes
 from app.runners.factory import make_runner_factory
@@ -36,6 +37,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     check_required_secrets(settings)  # AD-77: refuse to start without secrets
     install_logging_filter()  # AD-83
+    audit.install()  # AD-74: every change goes to the audit log
+    tenancy.install()  # AD-38: a signed-in session only sees its own workspace
     app = FastAPI(title="AgentDesk", version="0.1.0", lifespan=_lifespan)
     app.state.settings = settings
     app.state.db = Database(settings.database_url)
@@ -63,6 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(flows.router)
     app.include_router(backups.router)
     app.include_router(summary.router)
+    app.include_router(workspaces.router)
     return app
 
 

@@ -11,6 +11,7 @@ from app.chat.service import ChatService, dispatch, resume_flow
 from app.deps import get_db
 from app.errors import conflict, not_found
 from app.models import Agent, Approval, Artifact, Message, Run
+from app.permissions import require
 from app.routes.projects import get_project
 from app.schemas import ApprovalDecision, ApprovalOut
 
@@ -120,11 +121,11 @@ def _respond(db: Session, approval: Approval, request: Request, background: Back
     )
 
 
-@router.post("/api/approvals/{approval_id}/approve", response_model=ApprovalDecision)
+@router.post("/api/approvals/{approval_id}/approve", response_model=ApprovalDecision, dependencies=[Depends(require("approve"))])
 def approve(approval_id: int, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
     return _respond(db, _decide(db, approval_id, "approved"), request, background)
 
 
-@router.post("/api/approvals/{approval_id}/reject", response_model=ApprovalDecision)
+@router.post("/api/approvals/{approval_id}/reject", response_model=ApprovalDecision, dependencies=[Depends(require("approve"))])
 def reject(approval_id: int, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
     return _respond(db, _decide(db, approval_id, "rejected"), request, background)

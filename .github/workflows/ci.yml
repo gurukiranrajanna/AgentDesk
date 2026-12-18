@@ -1,7 +1,7 @@
 name: CI
 
 # Runs on every pull request and on pushes to main (AD-139).
-# The backend, frontend and security jobs run in parallel; each later ticket fills one in.
+# The backend, backend-postgres, frontend and security jobs run in parallel; each later ticket fills one in.
 on:
   pull_request:
   push:
@@ -45,6 +45,53 @@ jobs:
       - name: Tests (pytest)
         run: pytest -q
       - name: Migrations apply to a fresh database
+        run: |
+          alembic upgrade head
+          alembic check
+
+  # AD-40: the same backend tests and migrations on Postgres. Each test gets its own copy of a migrated template database.
+  backend-postgres:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: agentdesk
+          POSTGRES_HOST_AUTH_METHOD: trust # a throwaway server that only this job can reach
+          POSTGRES_DB: agentdesk
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agentdesk"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Install backend and dev tools
+        run: pip install -e ".[dev]"
+      - name: Use throwaway secrets, the stub runner and Postgres
+        run: |
+          master_key=$(python -c 'import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())')
+          session_secret=$(python -c 'import secrets; print(secrets.token_urlsafe(32))')
+          echo "::add-mask::$master_key"
+          echo "::add-mask::$session_secret"
+          echo "AGENTDESK_MASTER_KEY=$master_key" >> "$GITHUB_ENV"
+          echo "AGENTDESK_SESSION_SECRET=$session_secret" >> "$GITHUB_ENV"
+          echo "AGENTDESK_RUNNER=stub" >> "$GITHUB_ENV"
+          echo "AGENTDESK_DATABASE_URL=postgresql+psycopg://agentdesk@localhost:5432/agentdesk" >> "$GITHUB_ENV"
+          echo "AGENTDESK_TEST_POSTGRES_URL=postgresql+psycopg://agentdesk@localhost:5432/postgres" >> "$GITHUB_ENV"
+      - name: Tests on Postgres (pytest)
+        run: pytest -q
+      - name: Migrations apply to a fresh Postgres database
         run: |
           alembic upgrade head
           alembic check

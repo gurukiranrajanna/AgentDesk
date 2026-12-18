@@ -3,6 +3,7 @@ import pytest
 from app.chat.mentions import Mention, parse_mentions, project_slug
 from app.chat.routing import AgentTarget, FlowTarget, UnknownTarget, route
 from app.models import Agent, Project
+from tests.workspace_helpers import workspace_id
 
 
 @pytest.mark.parametrize(
@@ -52,8 +53,8 @@ def test_project_slug():
 
 @pytest.fixture
 def world(session):
-    here = Project(name="Website")
-    other = Project(name="Mobile App")
+    here = Project(workspace_id=workspace_id(session), name="Website")
+    other = Project(workspace_id=workspace_id(session), name="Mobile App")
     session.add_all([here, other])
     session.flush()
     cto = Agent(project_id=here.id, name="CTO", handle="cto")

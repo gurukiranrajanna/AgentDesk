@@ -2,11 +2,23 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import LlmKey, Project
+from app.models import LlmKey, Project, WorkspaceMember
 
 
 def key_for_project(session: Session, project: Project) -> LlmKey | None:
-    """The project's own key if it has one, otherwise the owner's default key."""
+    """The project's own key if it has one, otherwise the default key of its workspace's first owner.
+
+    AD-38: never another workspace's key, so one workspace's agents can't spend someone else's money.
+    """
     if project.llm_key_id is not None:
         return session.get(LlmKey, project.llm_key_id)
-    return session.scalars(select(LlmKey).where(LlmKey.is_default.is_(True)).limit(1)).first()
+    first_owner = (
+        select(WorkspaceMember.user_id)
+        .where(WorkspaceMember.workspace_id == project.workspace_id, WorkspaceMember.role == "owner")
+        .order_by(WorkspaceMember.id)
+        .limit(1)
+        .scalar_subquery()
+    )
+    return session.scalars(
+        select(LlmKey).where(LlmKey.user_id == first_owner, LlmKey.is_default.is_(True)).limit(1)
+    ).first()

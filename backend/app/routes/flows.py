@@ -14,6 +14,7 @@ from app.deps import get_app_settings, get_db
 from app.errors import ApiError, not_found
 from app.flow_templates import STARTER_FLOWS
 from app.models import Flow
+from app.permissions import require
 from app.routes.projects import get_project
 from app.schemas import FlowCreate, FlowInput, FlowOut, FlowStarter, FlowUpdate
 
@@ -63,7 +64,7 @@ def list_flows(
     return items if include_unavailable else [f for f in items if f.runnable]
 
 
-@router.post("", response_model=FlowOut, status_code=201)
+@router.post("", response_model=FlowOut, status_code=201, dependencies=[Depends(require("edit_flows"))])
 def create_flow(
     project_id: int, body: FlowCreate, db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)
 ):
@@ -85,7 +86,7 @@ def create_flow(
     return _out(flow, settings)
 
 
-@router.post("/starter/{template}", response_model=FlowOut, status_code=201)
+@router.post("/starter/{template}", response_model=FlowOut, status_code=201, dependencies=[Depends(require("edit_flows"))])
 def add_starter_flow(
     project_id: int, template: str, body: FlowStarter,
     db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings),
@@ -110,7 +111,7 @@ def read_flow(project_id: int, flow_id: int, db: Session = Depends(get_db), sett
     return _out(get_flow(db, project_id, flow_id), settings)
 
 
-@router.patch("/{flow_id}", response_model=FlowOut)
+@router.patch("/{flow_id}", response_model=FlowOut, dependencies=[Depends(require("edit_flows"))])
 def update_flow(
     project_id: int, flow_id: int, body: FlowUpdate,
     db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings),
@@ -132,7 +133,7 @@ def update_flow(
     return _out(flow, settings)
 
 
-@router.delete("/{flow_id}", status_code=204)
+@router.delete("/{flow_id}", status_code=204, dependencies=[Depends(require("edit_flows"))])
 def delete_flow(project_id: int, flow_id: int, db: Session = Depends(get_db)):
     db.delete(get_flow(db, project_id, flow_id))
     db.commit()

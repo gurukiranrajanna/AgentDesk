@@ -7,6 +7,10 @@ from datetime import UTC, datetime
 import pytest
 
 from app.backup import BackupUnavailable, NightlyBackup, backup_now, list_backups
+from tests.conftest import TEST_POSTGRES_URL
+
+# V1 backups copy the SQLite file; on Postgres the API says so instead (tests/test_postgres.py).
+pytestmark = pytest.mark.skipif(bool(TEST_POSTGRES_URL), reason="SQLite backups only")
 
 
 @pytest.fixture

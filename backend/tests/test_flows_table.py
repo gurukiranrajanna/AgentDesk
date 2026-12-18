@@ -4,10 +4,11 @@ from sqlalchemy import inspect
 
 from app.flows import FlowUnavailable, launchable
 from app.models import Flow, Project
+from tests.workspace_helpers import workspace_id
 
 
 def _project(session):
-    p = Project(name="P")
+    p = Project(workspace_id=workspace_id(session), name="P")
     session.add(p)
     session.flush()
     return p

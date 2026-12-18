@@ -18,6 +18,9 @@ TASK_STATUSES = ("todo", "in_progress", "in_review", "done")
 ARTIFACT_KINDS = ("doc", "code")
 ARTIFACT_STATES = ("draft", "reviewed", "approved")
 APPROVAL_STATUSES = ("pending", "approved", "rejected")
+WORKSPACE_ROLES = ("owner", "admin", "member")
+INVITE_ROLES = ("admin", "member")  # a workspace has one owner, who isn't invited
+AUDIT_ACTIONS = ("create", "update", "delete")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -51,6 +54,8 @@ class Project(Base):
     __tablename__ = "projects"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # V2: every project belongs to one workspace (AD-36).
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(120))
     description: Mapped[str] = mapped_column(Text, default="")
     # NULL means the project uses the owner's default key (AD-68).
@@ -314,3 +319,81 @@ class Flow(Base):
         except ValueError:
             return []
         return value if isinstance(value, list) else []
+
+
+class Workspace(Base):
+    """A team's space. In V2 a workspace owns projects and has members (AD-74)."""
+
+    __tablename__ = "workspaces"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    created_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    members: Mapped[list["WorkspaceMember"]] = relationship(
+        back_populates="workspace", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class WorkspaceMember(Base):
+    """A user's place in a workspace, with their role (AD-74)."""
+
+    __tablename__ = "workspace_members"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "user_id", name="uq_workspace_members_workspace_user"),
+        CheckConstraint(_in("role", WORKSPACE_ROLES), name="role"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(10), default="member")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    workspace: Mapped[Workspace] = relationship(back_populates="members")
+    user: Mapped[User] = relationship()
+
+
+class AuditLogEntry(Base):
+    """One change to the data: who made it, what kind of row, and which fields (AD-74).
+
+    Written automatically for every insert, update and delete (app/audit.py). It names the fields that
+    changed but never their values, so passwords, keys and message text don't end up here.
+    """
+
+    __tablename__ = "audit_log"
+    __table_args__ = (CheckConstraint(_in("action", AUDIT_ACTIONS), name="action"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Kept when the workspace or user is deleted, so the history stays readable.
+    workspace_id: Mapped[int | None] = mapped_column(ForeignKey("workspaces.id", ondelete="SET NULL"), index=True, default=None)
+    # Empty when AgentDesk itself made the change (an agent run, a flow, a migration).
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True, default=None)
+    action: Mapped[str] = mapped_column(String(10))
+    entity: Mapped[str] = mapped_column(String(40))
+    entity_id: Mapped[str] = mapped_column(String(60))
+    # JSON list of the changed field names.
+    fields: Mapped[str] = mapped_column(Text, default="[]")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+
+
+class WorkspaceInvite(Base):
+    """An invite to join a workspace (AD-36). Only a hash of the invite token is stored."""
+
+    __tablename__ = "workspace_invites"
+    __table_args__ = (CheckConstraint(_in("role", INVITE_ROLES), name="role"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    email: Mapped[str] = mapped_column(String(254))
+    role: Mapped[str] = mapped_column(String(10), default="member")
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    invited_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column()
+    accepted_at: Mapped[datetime | None] = mapped_column(default=None)
+    accepted_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
+    revoked_at: Mapped[datetime | None] = mapped_column(default=None)
+
+    workspace: Mapped[Workspace] = relationship()
