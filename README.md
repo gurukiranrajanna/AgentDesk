@@ -133,11 +133,11 @@ V2, workspace follow-ups:
 1. AD-116: List and revoke workspace invites
 2. AD-109: Sign-up page for invited people
 3. AD-110: Workspace members and invites page
-4. AD-42: Summon an agent into another project, with permissions
 
-V2 sprint 2, cross-project mentions:
+V2, sprint 2 (cross-project mentions):
 
 1. AD-41: Cross-project @ resolver
+2. AD-42: Summon an agent into another project, with permissions
 
 ## Run it
 
