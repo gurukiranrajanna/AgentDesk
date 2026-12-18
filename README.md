@@ -4,24 +4,24 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-66-hardening-load-test`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-133-v2-tests`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-66: load test and security review**
+**AD-133: V2 acceptance tests for users, workspaces and Slack**
 
-Before: nobody had checked how the chat holds up when many people send at once. With 80 people sending, the server ran out of database connections and answered 321 requests with errors. SQLite writes also failed with "database is locked", and on a hosted https server the session cookies weren't marked Secure.
+Before: each V2 ticket had its own detailed tests, but nothing checked the ticket's two promises from start to finish: two people never see each other's data, and a Slack @ message gets the same reply as the web.
 
-After: the target load (20 people sending 10 messages each) and a heavier one (80 people at once) run with no errors on SQLite and Postgres, and there's a security checklist for a hosted AgentDesk.
+After: one acceptance file walks through both promises through the real API, and fails if any covered ticket loses its own tests.
 
-- **Load test:** `backend/scripts/load_test.py` signs in, makes one project per sender, sends messages that mention an agent, follows each reply's live stream and checks that every message got exactly one reply. Start the server with `AGENTDESK_RUNNER=stub` so no LLM is called. It exits with an error if any request failed or the slowest 5% of replies took more than 5 seconds.
-- **What broke, and the fixes:** each open live stream kept a database connection until it closed; it now gives it back straight away. Streams wait without holding a server thread. At most `AGENTDESK_CHAT_WORKERS` (8) messages are answered at once and the rest wait their turn. The pool size is now a setting (`AGENTDESK_DB_POOL_SIZE`, `AGENTDESK_DB_MAX_OVERFLOW`). SQLite uses write-ahead logging and waits up to 30 seconds for a lock.
-- **Measured:** 20 x 10 messages, median reply 0.8s on SQLite and 1.2s on Postgres. 80 people at once, median 4.1s and 3.6s, no errors. The same 80-person load on the code before this branch gave 321 errors.
-- **https host:** requests that come in through an https `AGENTDESK_PUBLIC_URL` get Secure cookies and `Strict-Transport-Security`. The same server reached at localhost (a laptop with a tunnel for Slack) keeps plain cookies, so signing in there still works.
-- **Security checklist:** `docs/security-checklist.md` lists every control, where it lives and whether a test guards it, plus what the person hosting it has to do. `backend/scripts/check_security_tests.py` now also checks the V2 controls (workspace isolation, roles, invites, Slack signatures and install links, the backup secret, Secure cookies and HSTS), and two older checks that had stopped matching the code (owner sign-in, the Host header) work again. All 25 controls are guarded.
-- **Tests:** `backend/tests/test_load.py` (12 senders against a real server with a deliberately small pool; open streams leave room for other requests; chat work is capped) and `backend/tests/test_https_cookies.py`.
+- **Two people:** Alice and Bob sign up separately. Neither can list, open, read the messages of, or post into the other's project, and Bob's summon log shows nothing of Alice's.
+- **An invited member:** Carol can't see Alice's workspace until she accepts an invite. As a member she can open its projects but can't change roles or invite anyone. Once removed, she loses access. An invite only works for its own address, and once used it can't be revoked.
+- **Slack:** the same @ question asked on the web and in the linked Slack channel gets the same agent and the same reply, posted back in the Slack thread.
+- **Coverage map:** AD-36 to AD-44, AD-57 to AD-61, AD-116 and AD-118 each point to their own test file, and the test fails if a file goes missing or stops naming its ticket.
+- **WhatsApp (AD-62, AD-63):** skipped until a provider is chosen. Once WhatsApp code exists, the map requires its tests too.
+- **Tests:** `backend/tests/acceptance/test_ad133_v2_users_workspaces_slack.py`, on SQLite and Postgres.
 
 ## Built so far
 
@@ -178,6 +178,7 @@ V2, sprint 6 (Mobile and launch):
 2. AD-148: a hosted server's scheduled job takes the nightly backup through a protected endpoint.
 3. AD-149: on Postgres, backups are pg_dump files in an S3-compatible bucket, with a restore command.
 4. AD-66: a load test for the chat router, fixes for what broke under load, and a security checklist.
+5. AD-133: acceptance tests for V2 users, workspaces and Slack (WhatsApp waits on the provider choice).
 
 ## Run it
 
