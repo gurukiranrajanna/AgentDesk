@@ -4,23 +4,24 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-112-workflow-list`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-52-canvas-builder`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-112: workflow list page**
+**AD-52: visual canvas workflow builder**
 
-Before: workflows existed only in the API, with nowhere in the app to see them.
+Before: a workflow's steps could only be read as a list, and changed only through the API.
 
-After: each project has a Workflows section that lists its workflows and opens one in the builder.
+After: the builder draws each step as a box on a canvas, with arrows for the order they run in. You add, move, join and delete steps without writing any code, then save the draft.
 
-- **List:** each workflow shows its `@flow:name`, description, number of steps and when it was last changed, with a status of Draft, Published or Unpublished changes.
-- **New workflow:** a short form takes a name and what it does, then opens the new workflow. A name that is already taken by a workflow or an n8n flow is refused with the reason.
-- **Builder page:** opens at `/projects/{id}/workflows/{workflowId}` and shows the steps for now. The canvas comes in AD-52.
-- **Code:** `frontend/src/pages/project/WorkflowsPage.tsx`, `WorkflowBuilderPage.tsx`, and the workflow calls in `frontend/src/lib/api.ts`.
-- **Tests:** `frontend/src/pages/project/WorkflowsPage.test.tsx` (4 tests).
+- **Adding steps:** Add agent step, Add webhook step and Add approval step. Each new step joins the end of the chain, with settings that save; the settings panel comes in AD-53.
+- **Moving:** drag a step by its title, or focus it and use the arrow keys.
+- **Arrows:** press a step's right-hand dot, then the left-hand dot of the step to run after it. Each step has one arrow out and one in, so a new arrow replaces the old ones. The small x on an arrow removes it, and deleting a step joins the steps either side.
+- **Saving:** Save draft sends the steps in the order the arrows give, with the layout. The workflow definition gains an optional `layout` (positions and arrows) that must name real steps; the engine still runs `steps` in list order.
+- **Code:** `frontend/src/components/workflow/Canvas.tsx`, `draft.ts`, `frontend/src/pages/project/WorkflowBuilderPage.tsx`, and `Layout` in `backend/app/workflows/definition.py`.
+- **Tests:** `draft.test.ts` (7), `WorkflowBuilderPage.test.tsx` (4), and 7 new layout tests in `backend/tests/test_workflow_definition.py`.
 
 ## Built so far
 
@@ -154,6 +155,7 @@ V2, sprint 3 (workflow engine):
 V2, sprint 4 (visual builder):
 
 1. AD-112: Workflow list page
+2. AD-52: Visual canvas workflow builder
 
 ## Run it
 

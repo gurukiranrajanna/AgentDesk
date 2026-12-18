@@ -293,9 +293,16 @@ export type WorkflowStep =
 
 export type WorkflowStepType = WorkflowStep["type"];
 
+/** Where the builder draws each step and the arrows between them (AD-52). */
+export interface WorkflowLayout {
+  positions: Record<string, { x: number; y: number }>;
+  edges: [string, string][];
+}
+
 export interface WorkflowDefinition {
   inputs: FlowInput[];
   steps: WorkflowStep[];
+  layout?: WorkflowLayout;
 }
 
 /** A project's own workflow (AD-117): the draft, what chat runs, and whether they differ. */

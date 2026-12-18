@@ -78,9 +78,23 @@ class ApprovalStep(_Step):
 Step = Annotated[AgentStep | WebhookStep | ApprovalStep, Field(discriminator="type")]
 
 
+class Position(_Strict):
+    x: float = Field(ge=0, le=10000)
+    y: float = Field(ge=0, le=10000)
+
+
+class Layout(_Strict):
+    """Where the builder draws each step, and the arrows between them (AD-52). The engine runs ``steps`` in
+    list order; a layout only records how the canvas looks, and publishing checks the arrows match (AD-56)."""
+
+    positions: dict[str, Position] = Field(default_factory=dict)
+    edges: list[tuple[str, str]] = Field(default_factory=list, max_length=MAX_STEPS * 2)
+
+
 class Definition(_Strict):
     inputs: list[FlowInput] = Field(default_factory=list, max_length=10)
     steps: list[Step] = Field(default_factory=list, max_length=MAX_STEPS)
+    layout: Layout | None = None
 
     @model_validator(mode="after")
     def _check(self) -> "Definition":
@@ -102,7 +116,24 @@ class Definition(_Strict):
                             else f"Step {n} ({step.id}) can't use its own output."
                         )
             seen.add(step.id)
+        if self.layout is not None:
+            self._check_layout(seen)
         return self
+
+    def _check_layout(self, ids: set[str]) -> None:
+        for step_id in self.layout.positions:
+            if step_id not in ids:
+                raise ValueError(f"The layout places a step called {step_id}, but there's no such step.")
+        pairs = set()
+        for start, end in self.layout.edges:
+            for end_id in (start, end):
+                if end_id not in ids:
+                    raise ValueError(f"An arrow joins a step called {end_id}, but there's no such step.")
+            if start == end:
+                raise ValueError(f"An arrow goes from {start} back to itself.")
+            if (start, end) in pairs:
+                raise ValueError(f"There are two arrows from {start} to {end}.")
+            pairs.add((start, end))
 
 
 def load(text: str) -> Definition:
@@ -112,7 +143,7 @@ def load(text: str) -> Definition:
 
 def dump(definition: Definition) -> str:
     """The JSON to save. load(dump(d)) == d."""
-    return definition.model_dump_json()
+    return definition.model_dump_json(exclude_none=True)
 
 
 def render(text: str, inputs: dict[str, str], outputs: dict[str, str], previous: str) -> str:
