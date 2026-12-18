@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app import approvals, flows, memory, owner_settings, tenancy, untrusted
 from app.chat import summons
 from app.chat.events import MessageStream
+from app.chat.mentions import project_slug
 from app.chat.routing import AgentTarget, FlowTarget, Target, UnknownTarget, route
 from app.config import Settings
 from app.crypto import KeyCipher
@@ -137,10 +138,12 @@ class ChatService:
             self.capped = True
             return self._fail(run, agent, over_cap)
 
+        # AD-43: a summoned agent works for its own project (its key, memory and rules) but answers in the
+        # thread that summoned it.
         project = self.db.get(Project, agent.project_id)
         key = key_for_project(self.db, project)
         if key is None:
-            return self._fail(run, agent, NO_KEY)
+            return self._fail(run, agent, NO_KEY, trigger.project_id)
         api_key = self.cipher.decrypt(key.encrypted_key)
 
         def tokens(text: str) -> None:
@@ -153,12 +156,12 @@ class ChatService:
         except RunnerError as exc:
             if exc.usage is not None:  # a refusal is still billed
                 self._charge(run, key.id, exc.model, exc.usage)
-            return self._fail(run, agent, exc.message)
+            return self._fail(run, agent, exc.message, trigger.project_id)
 
         self._charge(run, key.id, result.model, result.usage)
         text = redact(result.text, [api_key])
         reply = Message(
-            project_id=agent.project_id, sender_type="agent", agent_id=agent.id, content=text, task_id=self.task_id
+            project_id=trigger.project_id, sender_type="agent", agent_id=agent.id, content=text, task_id=self.task_id
         )
         self.db.add(reply)
         self.db.flush()
@@ -289,12 +292,13 @@ class ChatService:
         if not asks:
             return
         for what in asks:
-            approval = approvals.request(self.db, agent.project_id, what, agent_id=agent.id, run_id=run.id)
+            approval = approvals.request(self.db, reply.project_id, what, agent_id=agent.id, run_id=run.id)
             self.db.commit()
             self.emit("approval", {"id": approval.id, "project_id": approval.project_id,
                                    "description": approval.description, "agent_id": agent.id})
             self.system_message(
-                agent.project_id, f"@{agent.handle} asks for your approval: {what}", approval_id=approval.id
+                reply.project_id, f"{self._name(agent, reply.project_id)} asks for your approval: {what}",
+                approval_id=approval.id,
             )
 
     def cap_message(self) -> str | None:
@@ -329,14 +333,21 @@ class ChatService:
             "task_id": message.task_id, "approval_id": message.approval_id,
         })
 
-    def _fail(self, run: Run, agent: Agent, error: str) -> None:
+    def _fail(self, run: Run, agent: Agent, error: str, where: int | None = None) -> None:
         run.status = "failed"
         run.error = error
         run.finished_at = utcnow()
         self.db.commit()
         self.emit("run_done", {"run_id": run.id, "status": "failed", "reply_message_id": None, "error": error})
-        self.system_message(agent.project_id, f"@{agent.handle} could not reply: {error}")
+        where = agent.project_id if where is None else where
+        self.system_message(where, f"{self._name(agent, where)} could not reply: {error}")
         return None
+
+    def _name(self, agent: Agent, seen_from: int) -> str:
+        """@handle inside the agent's own project, @project/handle anywhere else (AD-43)."""
+        if agent.project_id == seen_from:
+            return f"@{agent.handle}"
+        return f"@{project_slug(self.db.get(Project, agent.project_id).name)}/{agent.handle}"
 
     def system_message(self, project_id: int, content: str, approval_id: int | None = None) -> Message:
         message = Message(project_id=project_id, sender_type="system", content=content, approval_id=approval_id)
@@ -347,17 +358,35 @@ class ChatService:
 
     def _request(self, trigger: Message, agent: Agent, project: Project) -> RunRequest:
         frame = f"You are {agent.name} (@{agent.handle}) in the AgentDesk project \"{project.name}\"."
+        summoned = trigger.project_id != project.id
+        if summoned:
+            source = self.db.get(Project, trigger.project_id)
+            frame += (
+                f" You have been summoned into the project \"{source.name}\" for one request. You see only that "
+                "request, not the rest of its chat. Your reply is posted there."
+            )
         system = "\n\n".join(p for p in (frame, agent.system_prompt.strip()) if p)
         if TEAM_RULES not in system:
             system += "\n\n" + TEAM_RULES
         system += "\n\n" + approvals.HOW_TO_ASK
         system += "\n\n" + untrusted.RULES  # AD-76
         system += "\n\n" + memory.prompt_section(self.db, project.id)
+        if summoned:
+            # AD-43: only the summon itself crosses over: no earlier chat, no task documents from the other project.
+            return RunRequest(system=system, turns=[Turn("user", self._summon_text(trigger))])
         turns = self._turns(trigger, agent)
         documents = self._task_documents()
         if documents and turns and turns[-1].role == "user":
             turns[-1] = Turn("user", turns[-1].content + "\n\n" + documents)
         return RunRequest(system=system, turns=turns)
+
+    def _summon_text(self, trigger: Message) -> str:
+        if trigger.sender_type == "agent" and trigger.agent is not None:
+            who = self._name(trigger.agent, trigger.project_id)
+        else:
+            who = "The owner"
+        source = self.db.get(Project, trigger.project_id)
+        return f"{who} in {source.name} asks:\n\n{trigger.content}"
 
     def _task_documents(self) -> str:
         """AD-76: the current version of each artifact on this message's task, as untrusted data."""
@@ -405,7 +434,8 @@ class ChatService:
             elif m.sender_type == "agent" and m.agent_id == agent.id:
                 role, text = "assistant", m.content
             elif m.sender_type == "agent":
-                role, text = "user", f"@{m.agent.handle if m.agent else 'agent'}: {m.content}"
+                name = self._name(m.agent, trigger.project_id) if m.agent else "@agent"
+                role, text = "user", f"{name}: {m.content}"
             else:
                 role, text = "user", f"Owner: {m.content}"
             if turns and turns[-1].role == role:

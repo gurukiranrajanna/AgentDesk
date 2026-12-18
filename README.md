@@ -4,26 +4,23 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-42-summon-permissions`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-43-summon-context`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-42: summon an agent into another project, with permissions**
+**AD-43: cross-project thread context**
 
-Before: anyone could pull any project's agent into their chat with `@project/agent`, and nothing recorded who posted a message.
+Before: an agent summoned from another project read the last 30 messages of the chat that summoned it, plus that task's documents, and its reply landed in its own project's chat, where nobody who asked was looking.
 
-After: each project decides who may summon its agents from other projects. A summon that isn't allowed is refused, says why in chat, and doesn't run.
+After: a summoned agent sees only the summon request, and its reply comes back to the chat that asked.
 
-- **The rule:** a project's `summons` setting is `anyone` (the default, as before), `managers` (owners and admins only) or `off`. Owners and admins change it with `PATCH /api/projects/{id}`; members get a 403.
-- **Who counts:** the role of the person whose message started the work. When an agent hands off to another project, it can't do more than that person could.
-- **Refusals:** the chat says, for example, "Only owners and admins can summon agents from Legal, so @legal/counsel didn't run." No run is recorded.
-- **Inside the project:** the rule only applies across projects. `@counsel` inside Legal always works.
-- **Who posted:** messages now record the person who posted them (`user_id`).
-- **Same agent twice:** `@counsel` and `@legal/counsel` in one message run the agent once.
-- **Migration:** `0020_summons` adds `projects.summons` and `messages.user_id`.
-- **Tests:** `tests/test_summon_permissions.py` (9 tests).
+- **What crosses over:** one message, "The owner in Shop asks: …" (or the agent who handed off). No earlier chat and no task documents from the other project.
+- **What the agent keeps:** its own project's key, memory and instructions. Its system prompt says which project summoned it and that it sees only that request.
+- **Where the reply goes:** into the thread that summoned it, linked to the run, so the person who asked sees it. Failures ("could not reply") and approval requests show there too.
+- **Names:** in another project's chat, a summoned agent is named `@legal/counsel`, both in system messages and in what that project's own agents read.
+- **Tests:** `tests/test_summon_context.py` (6 tests).
 
 ## Built so far
 
@@ -138,6 +135,7 @@ V2, sprint 2 (cross-project mentions):
 
 1. AD-41: Cross-project @ resolver
 2. AD-42: Summon an agent into another project, with permissions
+3. AD-43: Cross-project thread context
 
 ## Run it
 
