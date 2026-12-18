@@ -4,23 +4,23 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-44-summon-audit`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-45-cross-project-loops`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-44: cross-project summon log**
+**AD-45: delegation tests across projects**
 
-Before: when an agent was summoned from another project, nothing recorded who asked for it or when, and a refused summon left only a chat message.
+Before: the handoff limits (depth 3, 12 steps per message) were only tested inside one project.
 
-After: every summon across projects, run or refused, is logged, and both projects can read the log.
+After: tests prove the same limits hold when agents in different projects hand work to each other.
 
-- **What a row says:** who asked (the person whose message started the work, and the agent that handed off, if one did), which project asked, which agent was summoned and from which project, when, the run it started, and the reason for a refusal.
-- **Where to read it:** `GET /api/projects/{id}/summons?limit=100` returns the summons that project made or received, newest first.
-- **After a delete:** rows copy the project and agent names in, so the log still reads after either project is deleted.
-- **What isn't logged:** an agent working inside its own project. The summon log is kept apart from the general audit log.
-- **Tests:** `tests/test_summon_log.py` (8 tests).
+- **Loops stop:** two agents in two projects passing work back and forth stop at depth 3, and so does a loop through three projects.
+- **One thread:** every reply in such a loop stays in the chat that started it, and each summon is in the summon log.
+- **Refusals break the chain:** a summon that a project's rules refuse stops the handoff there and says why.
+- **Fix:** the "handoffs stop at depth 3" message now names a summoned agent the way the chat writes it, `@legal/counsel`, not `@counsel`.
+- **Tests:** `tests/test_cross_project_loops.py` (6 tests).
 
 ## Built so far
 
@@ -137,6 +137,7 @@ V2, sprint 2 (cross-project mentions):
 2. AD-42: Summon an agent into another project, with permissions
 3. AD-43: Cross-project thread context
 4. AD-44: Cross-project summon log
+5. AD-45: Delegation tests across projects
 
 ## Run it
 

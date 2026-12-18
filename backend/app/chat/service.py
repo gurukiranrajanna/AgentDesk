@@ -89,7 +89,7 @@ class ChatService:
                 names = ", ".join(t.mention.text for t in handoffs)
                 self.system_message(
                     project.id,
-                    f"@{agent.handle} handed off to {names}, but handoffs stop at depth {MAX_DEPTH}. "
+                    f"{self._name(agent, project.id)} handed off to {names}, but handoffs stop at depth {MAX_DEPTH}. "
                     "Reply to carry on.",
                 )
                 continue
