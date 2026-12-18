@@ -3,7 +3,8 @@
 A hosted AgentDesk has no lasting local disk, so on Postgres a backup is a `pg_dump` (custom format) uploaded to
 an S3-compatible bucket: Amazon S3, Cloudflare R2, Backblaze B2 or the host's own. One object per day, named for
 the owner's local date; the oldest beyond AGENTDESK_BACKUP_KEEP are deleted. `restore` downloads one and loads it
-with `pg_restore`, which is how a restore is checked (see `python -m app.restore_backup`).
+with `pg_restore`, which is how a restore is checked (see `python -m app.restore_backup`). Restore into a server
+at least as new as the pg_dump that made the backup: a newer dump carries settings an older server rejects.
 
 Credentials come from the AGENTDESK_BACKUP_S3_ settings, or from the host's own credentials (an IAM role) when
 those are empty. The database password reaches pg_dump through the environment, never its command line.
@@ -123,6 +124,11 @@ def _run(args: list[str], database_url: str, what: str) -> None:
         raise BackupUnavailable(f"{what} took too long and was stopped.") from exc
     if done.returncode != 0:
         log.warning("%s failed: %s", what, done.stderr.strip()[-2000:])
+        if "unrecognized configuration parameter" in done.stderr:
+            # A dump from a newer pg_dump carries settings an older server doesn't know.
+            raise BackupUnavailable(f"{what} failed: the backup was made with newer PostgreSQL tools than this "
+                                    "database server. Restore into a server at least as new as the pg_dump "
+                                    "that made it.")
         raise BackupUnavailable(f"{what} failed. The server log has the details.")
 
 

@@ -57,7 +57,7 @@ jobs:
         working-directory: backend
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17 # match the runner's pg_dump and pg_restore (17), so the backup round trip restores
         env:
           POSTGRES_USER: agentdesk
           POSTGRES_HOST_AUTH_METHOD: trust # a throwaway server that only this job can reach
@@ -89,6 +89,8 @@ jobs:
           echo "AGENTDESK_RUNNER=stub" >> "$GITHUB_ENV"
           echo "AGENTDESK_DATABASE_URL=postgresql+psycopg://agentdesk@localhost:5432/agentdesk" >> "$GITHUB_ENV"
           echo "AGENTDESK_TEST_POSTGRES_URL=postgresql+psycopg://agentdesk@localhost:5432/postgres" >> "$GITHUB_ENV"
+      - name: Show the PostgreSQL client tools
+        run: pg_dump --version && pg_restore --version
       - name: Tests on Postgres (pytest)
         run: pytest -q
       - name: Migrations apply to a fresh Postgres database

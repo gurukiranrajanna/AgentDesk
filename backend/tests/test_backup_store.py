@@ -1,5 +1,7 @@
 """AD-149: on Postgres, backups are pg_dump files in an S3-compatible bucket, kept for a set number of days."""
+import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -139,6 +141,11 @@ def test_the_api_backs_up_to_the_bucket_and_lists_it(owner_client, app, bucket, 
 @has_pg_tools
 def test_a_backup_restores_into_a_fresh_database(owner_client, app, settings, bucket, db_url, monkeypatch):
     """The real round trip: pg_dump, upload, download, pg_restore into an empty database, same rows."""
+    tools = int(re.search(r"(\d+)", subprocess.run(["pg_dump", "--version"], capture_output=True, text=True).stdout)[1])
+    with _admin_engine().connect() as conn:
+        server = int(conn.scalar(text("SHOW server_version_num"))) // 10000
+    if tools > server:
+        pytest.skip(f"pg_dump {tools} makes dumps a Postgres {server} server can't load")
     monkeypatch.setattr(backup_store, "_client", lambda settings: bucket)
     owner_client.post("/api/projects", json={"name": "Launch"})
     assert owner_client.post("/api/backups").status_code == 201
@@ -171,3 +178,12 @@ def test_the_restore_command_asks_before_replacing(settings, bucket, monkeypatch
     assert "--yes" in capsys.readouterr().err and not called
     assert restore_backup.main(["agentdesk-2026-12-18.dump", "--into", "postgresql+psycopg://x@/y", "--yes"]) == 0
     assert called and called[0][1:] == ("agentdesk-2026-12-18.dump", "postgresql+psycopg://x@/y")
+
+
+def test_a_restore_into_an_older_server_says_why(monkeypatch, tmp_path):
+    """pg_dump 17 writes settings that a Postgres 16 server rejects; the message names the version gap."""
+    monkeypatch.setattr(backup_store, "_tool", lambda name: name)
+    failed = subprocess.CompletedProcess([], 1, "", 'ERROR:  unrecognized configuration parameter "transaction_timeout"')
+    monkeypatch.setattr(backup_store.subprocess, "run", lambda *a, **k: failed)
+    with pytest.raises(BackupUnavailable, match="newer PostgreSQL tools"):
+        backup_store._run(["pg_restore"], "postgresql+psycopg://x@/y", "pg_restore")
