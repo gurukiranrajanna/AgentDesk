@@ -4,23 +4,22 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-111-audit-page`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-46-mention-picker`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-111: audit log page**
+**AD-46: cross-project agent picker in chat**
 
-Before: the summon log could only be read through the API.
+Before: typing @ in the chat only suggested this project's agents and flows, so reaching an agent in another project meant knowing its `@project/handle` by heart. A reply from a summoned agent showed as "A removed agent".
 
-After: an Audit log page, linked from the left rail, shows who summoned which agent, from which project into which, and when.
+After: the @ picker also suggests agents from other projects in your workspace, with their project's name, and fills in `@project/handle`.
 
-- **Each entry:** "sam@example.com summoned @legal/counsel from Legal into Shop", with Ran or Refused, the time, and the reason for a refusal. A handoff reads "@pm (for sam@example.com) summoned …".
-- **Filters:** project, agent (grouped by project), outcome, and a From and To day. A To day before the From day is caught on the page.
-- **Times:** shown in the owner's time zone from Settings, and the page says which.
-- **Paging:** newest first, with a "Show older" button.
-- **Tests:** `frontend/src/pages/AuditPage.test.tsx` (10 tests).
+- **Suggestions:** this project's agents and flows come first, then agents from elsewhere, each shown as "Counsel · Legal". Typing matches the `@project/handle`, the handle or the project name, so `@coun` finds `@legal/counsel`.
+- **Loading:** other projects' agents are fetched the first time you type @, from `GET /api/agents`. If that fails, the picker still offers this project's agents.
+- **Replies:** a summoned agent's reply is labelled `@legal/counsel`.
+- **Tests:** `frontend/src/pages/project/ChatMentions.test.tsx` (7 tests).
 
 ## Built so far
 
@@ -140,6 +139,7 @@ V2, sprint 2 (cross-project mentions):
 5. AD-45: Delegation tests across projects
 6. AD-118: Summon log query API
 7. AD-111: Audit log page
+8. AD-46: Cross-project agent picker in chat
 
 ## Run it
 

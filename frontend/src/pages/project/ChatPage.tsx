@@ -3,10 +3,10 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import { Link } from "react-router-dom";
 import { Lock } from "lucide-react";
 import { api } from "@/lib/api";
-import { keys, useAgents, useProjectId } from "@/lib/hooks";
+import { keys, useAgents, useDirectory, useProjectId } from "@/lib/hooks";
 import { useProjectApprovals, useProjectStream } from "@/lib/live";
 import { addMessage, messagesKey, type LiveRun } from "@/lib/stream";
-import type { Agent, Approval, Flow, Message, MessagePage } from "@/lib/types";
+import type { Agent, Approval, DirectoryAgent, Flow, Message, MessagePage } from "@/lib/types";
 import { cn, formatTime } from "@/lib/utils";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentBadge } from "@/components/AgentBadge";
@@ -34,7 +34,16 @@ export function ChatPage() {
 
   // Pages come newest first; the thread reads oldest first.
   const messages = useMemo(() => (pages.data?.pages.flatMap((p) => p.items) ?? []).slice().reverse(), [pages.data]);
-  const byId = useMemo(() => new Map((agents.data ?? []).map((a) => [a.id, a])), [agents.data]);
+  // AD-46: a reply from an agent summoned from another project names it @project/handle.
+  const known = (id: number | null | undefined) => !id || (agents.data ?? []).some((a) => a.id === id);
+  const strangers = agents.data !== undefined && (messages.some((m) => !known(m.agent_id)) || stream.live.some((r) => !known(r.agentId)));
+  const directory = useDirectory(strangers);
+  const byId = useMemo(() => {
+    const map = new Map<number, Agent>();
+    for (const a of directory.data ?? []) if (a.project_id !== pid) map.set(a.id, asVisitor(a));
+    for (const a of agents.data ?? []) map.set(a.id, a);
+    return map;
+  }, [agents.data, directory.data, pid]);
   const approvalById = useMemo(() => new Map((approvals.data ?? []).map((a) => [a.id, a])), [approvals.data]);
 
   // A new "asks for your approval" message names an approval we haven't loaded yet: load it so its buttons show.
@@ -375,22 +384,41 @@ export interface MentionOption {
   insert: string;
   detail: string;
   colour?: string;
+  project?: string; // another project's name, for an agent summoned from there (AD-46)
+}
+
+/** An agent from another project, shaped like one of ours so the chat can show its replies (AD-46). */
+function asVisitor(a: DirectoryAgent): Agent {
+  return { id: a.id, project_id: a.project_id, name: a.name, handle: a.mention.slice(1), colour: a.colour, system_prompt: "", created_at: "" };
 }
 
 /** The @word being typed just before the caret, if any. */
 export function mentionAt(text: string, caret: number): { start: number; query: string } | null {
-  const match = /(^|\s)@([\w:-]*)$/.exec(text.slice(0, caret));
+  const match = /(^|\s)@([\w:/-]*)$/.exec(text.slice(0, caret));
   if (!match) return null;
   return { start: caret - match[2].length - 1, query: match[2].toLowerCase() };
 }
 
-/** Agents and switched-on flows whose handle starts with what's typed after the @, six at most. */
-export function mentionOptions(agents: Agent[], flows: Flow[], query: string): MentionOption[] {
-  const all: MentionOption[] = [
+const MAX_OPTIONS = 8;
+
+/**
+ * Agents and switched-on flows whose handle starts with what's typed after the @, then agents from other
+ * projects (AD-46) whose @project/handle, handle or project starts with it. This project's come first.
+ */
+export function mentionOptions(agents: Agent[], flows: Flow[], query: string, others: DirectoryAgent[] = []): MentionOption[] {
+  const here: MentionOption[] = [
     ...agents.map((a) => ({ key: `agent-${a.id}`, insert: `@${a.handle}`, detail: a.name, colour: a.colour })),
     ...flows.filter((f) => f.enabled).map((f) => ({ key: `flow-${f.id}`, insert: f.handle, detail: f.name })),
-  ];
-  return all.filter((o) => o.insert.slice(1).toLowerCase().startsWith(query)).slice(0, 6);
+  ].filter((o) => o.insert.slice(1).toLowerCase().startsWith(query));
+  const ownIds = new Set(agents.map((a) => a.id));
+  const elsewhere = others
+    .filter((a) => !ownIds.has(a.id))
+    .filter((a) => {
+      const mention = a.mention.slice(1).toLowerCase();
+      return mention.startsWith(query) || a.handle.toLowerCase().startsWith(query) || a.project_name.toLowerCase().startsWith(query);
+    })
+    .map((a) => ({ key: `agent-${a.id}`, insert: a.mention, detail: a.name, colour: a.colour, project: a.project_name }));
+  return [...here, ...elsewhere].slice(0, MAX_OPTIONS);
 }
 
 function Composer({ pid, agents, onSent }: { pid: number; agents: Agent[]; onSent: (messageId: number) => void }) {
@@ -403,7 +431,9 @@ function Composer({ pid, agents, onSent }: { pid: number; agents: Agent[]; onSen
   const [dismissed, setDismissed] = useState(false);
 
   const mention = mentionAt(text, caret);
-  const options = mention ? mentionOptions(agents, flows.data ?? [], mention.query) : [];
+  const directory = useDirectory(mention !== null);
+  const others = (directory.data ?? []).filter((a) => a.project_id !== pid);
+  const options = mention ? mentionOptions(agents, flows.data ?? [], mention.query, others) : [];
   const open = !dismissed && options.length > 0;
   const current = open ? options[Math.min(active, options.length - 1)] : undefined;
 
@@ -475,7 +505,7 @@ function Composer({ pid, agents, onSent }: { pid: number; agents: Agent[]; onSen
             id="mention-options"
             role="listbox"
             aria-label="Mention an agent or flow"
-            className="absolute bottom-full left-0 z-10 mb-2 w-72 space-y-0.5 rounded-xl border border-border bg-surface p-1.5 shadow-xl shadow-black/40"
+            className="absolute bottom-full left-0 z-10 mb-2 w-80 space-y-0.5 rounded-xl border border-border bg-surface p-1.5 shadow-xl shadow-black/40"
           >
             {options.map((o) => (
               <li
@@ -500,7 +530,10 @@ function Composer({ pid, agents, onSent }: { pid: number; agents: Agent[]; onSen
                   </span>
                 )}
                 <span className={cn("shrink-0", !o.colour && "font-mono text-xs")}>{o.insert}</span>
-                <span className="ml-auto truncate text-xs text-muted-foreground">{o.detail}</span>
+                <span className="ml-auto truncate text-xs text-muted-foreground">
+                  {o.detail}
+                  {o.project && <span className="text-foreground/80"> · {o.project}</span>}
+                </span>
               </li>
             ))}
           </ul>
