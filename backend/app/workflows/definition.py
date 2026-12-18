@@ -1,0 +1,122 @@
+"""What a workflow is: its inputs and its ordered steps (AD-47).
+
+A definition is plain data, saved as JSON on the workflow and read back unchanged. Each step's text can
+refer to the workflow's inputs and to the outputs of the steps before it:
+
+- ``{{inputs.topic}}``: the value given for the input called topic
+- ``{{steps.research}}``: what the step with id research produced
+- ``{{previous}}``: what the step just before produced ("" for the first step)
+
+Every reference is checked when the definition is read, so a saved workflow never points at an input it
+doesn't have or a step that hasn't run yet.
+"""
+import re
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.schemas import HANDLE_PATTERN, FlowInput
+
+STEP_ID = r"^[a-z][a-z0-9_]{0,31}$"
+MAX_STEPS = 20
+MAX_TEXT = 8000
+
+# {{inputs.name}}, {{steps.id}} or {{previous}}, with optional spaces inside the braces.
+REF = re.compile(r"\{\{\s*(?:(inputs|steps)\.([a-z][a-z0-9_]*)|(previous))\s*\}\}")
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class _Step(_Strict):
+    id: str = Field(pattern=STEP_ID, description="Names this step's output, as {{steps.id}}.")
+    name: str = Field(default="", max_length=80, description="A label for the builder.")
+
+    def texts(self) -> list[str]:
+        """The fields that may hold references."""
+        return []
+
+
+class AgentStep(_Step):
+    """Ask one of the project's agents; its reply is the step's output."""
+
+    type: Literal["agent"] = "agent"
+    agent: str = Field(pattern=HANDLE_PATTERN, description="The agent's handle in this project, without the @.")
+    prompt: str = Field(min_length=1, max_length=MAX_TEXT)
+
+    def texts(self) -> list[str]:
+        return [self.prompt]
+
+
+class WebhookStep(_Step):
+    """POST to an allowlisted HTTPS address; the reply's text is the step's output."""
+
+    type: Literal["webhook"] = "webhook"
+    url: str = Field(min_length=8, max_length=2000)
+    body: str = Field(default="", max_length=MAX_TEXT, description="Sent as the text field of the JSON body.")
+
+    def texts(self) -> list[str]:
+        return [self.body]
+
+
+class ApprovalStep(_Step):
+    """Stop until the owner approves; the run then carries on. Its output is "approved"."""
+
+    type: Literal["approval"] = "approval"
+    message: str = Field(min_length=1, max_length=2000, description="What the owner is asked to approve.")
+
+    def texts(self) -> list[str]:
+        return [self.message]
+
+
+Step = Annotated[AgentStep | WebhookStep | ApprovalStep, Field(discriminator="type")]
+
+
+class Definition(_Strict):
+    inputs: list[FlowInput] = Field(default_factory=list, max_length=10)
+    steps: list[Step] = Field(default_factory=list, max_length=MAX_STEPS)
+
+    @model_validator(mode="after")
+    def _check(self) -> "Definition":
+        names = [i.name for i in self.inputs]
+        if len(names) != len(set(names)):
+            raise ValueError("Each input needs its own name.")
+        seen: set[str] = set()
+        for n, step in enumerate(self.steps, start=1):
+            if step.id in seen:
+                raise ValueError(f"Step {n} reuses the id {step.id}. Each step needs its own id.")
+            for text in step.texts():
+                for kind, name, _ in REF.findall(text):
+                    if kind == "inputs" and name not in names:
+                        raise ValueError(f"Step {n} ({step.id}) uses {{{{inputs.{name}}}}}, but there's no input called {name}.")
+                    if kind == "steps" and name not in seen:
+                        raise ValueError(
+                            f"Step {n} ({step.id}) uses {{{{steps.{name}}}}}, but only earlier steps can be used."
+                            if name != step.id
+                            else f"Step {n} ({step.id}) can't use its own output."
+                        )
+            seen.add(step.id)
+        return self
+
+
+def load(text: str) -> Definition:
+    """Read a saved definition. Raises pydantic.ValidationError if it isn't one."""
+    return Definition.model_validate_json(text or "{}")
+
+
+def dump(definition: Definition) -> str:
+    """The JSON to save. load(dump(d)) == d."""
+    return definition.model_dump_json()
+
+
+def render(text: str, inputs: dict[str, str], outputs: dict[str, str], previous: str) -> str:
+    """Fill in a step's references. Unknown names were refused when the definition was read."""
+
+    def value(match: re.Match) -> str:
+        kind, name, prev = match.groups()
+        if prev:
+            return previous
+        return (inputs if kind == "inputs" else outputs).get(name, "")
+
+    return REF.sub(value, text)

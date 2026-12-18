@@ -440,3 +440,28 @@ class Summon(Base):
     outcome: Mapped[str] = mapped_column(String(10))
     reason: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+
+
+class Workflow(Base):
+    """A project's own multi-step workflow, run as @flow:name once published (AD-47).
+
+    ``definition`` is the draft the builder edits; ``published_definition`` is what chat runs. Both are
+    JSON written by app.workflows.definition.
+    """
+
+    __tablename__ = "workflows"
+    __table_args__ = (UniqueConstraint("project_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(40))
+    description: Mapped[str] = mapped_column(Text, default="")
+    definition: Mapped[str] = mapped_column(Text, default='{"inputs":[],"steps":[]}')
+    published_definition: Mapped[str | None] = mapped_column(Text, default=None)
+    published_at: Mapped[datetime | None] = mapped_column(default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+    @property
+    def handle(self) -> str:
+        return f"@flow:{self.name}"

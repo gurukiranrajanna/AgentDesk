@@ -4,22 +4,24 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-46-mention-picker`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-47-workflow-model`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-46: cross-project agent picker in chat**
+**AD-47: workflow definition model**
 
-Before: typing @ in the chat only suggested this project's agents and flows, so reaching an agent in another project meant knowing its `@project/handle` by heart. A reply from a summoned agent showed as "A removed agent".
+Before: the only flows were n8n webhooks, which the plan can't let end users build through AgentDesk (n8n's licence).
 
-After: the @ picker also suggests agents from other projects in your workspace, with their project's name, and fills in `@project/handle`.
+After: AgentDesk can store its own workflows: a list of inputs and ordered steps, saved on a new `workflows` table and read back unchanged. Running them comes in AD-48.
 
-- **Suggestions:** this project's agents and flows come first, then agents from elsewhere, each shown as "Counsel · Legal". Typing matches the `@project/handle`, the handle or the project name, so `@coun` finds `@legal/counsel`.
-- **Loading:** other projects' agents are fetched the first time you type @, from `GET /api/agents`. If that fails, the picker still offers this project's agents.
-- **Replies:** a summoned agent's reply is labelled `@legal/counsel`.
-- **Tests:** `frontend/src/pages/project/ChatMentions.test.tsx` (7 tests).
+- **Steps:** `agent` (ask one of the project's agents), `webhook` (POST to an allowlisted HTTPS address) and `approval` (wait for the owner). Each has an `id` that names its output.
+- **References:** a step's text can use `{{inputs.topic}}`, `{{steps.research}}` (an earlier step's output) and `{{previous}}`. A reference to a missing input, a later step or the step itself is refused when the workflow is read.
+- **Draft and published:** each workflow keeps the draft the builder edits and, once published, the copy chat runs as `@flow:name`.
+- **Limits:** 20 steps and 10 inputs per workflow.
+- **Code:** `app/workflows/definition.py`, migration `0022_workflows`.
+- **Tests:** `tests/test_workflow_definition.py` (16 tests).
 
 ## Built so far
 
@@ -140,6 +142,10 @@ V2, sprint 2 (cross-project mentions):
 6. AD-118: Summon log query API
 7. AD-111: Audit log page
 8. AD-46: Cross-project agent picker in chat
+
+V2, sprint 3 (workflow engine):
+
+1. AD-47: Workflow definition model
 
 ## Run it
 
