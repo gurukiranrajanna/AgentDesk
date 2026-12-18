@@ -454,11 +454,16 @@ class MemberOut(BaseModel):
     role: WorkspaceRole
 
 
+class MemberUpdate(In):
+    role: WorkspaceRole
+
+
 class CurrentWorkspace(BaseModel):
     id: int
     name: str
     role: WorkspaceRole
     members: list[MemberOut]
+    permissions: list[str] = []
 
 
 class InviteCreate(In):

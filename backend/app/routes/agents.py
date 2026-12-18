@@ -8,6 +8,7 @@ from app.auth import require_owner
 from app.deps import get_db
 from app.errors import conflict, not_found
 from app.models import Agent
+from app.permissions import require
 from app.routes.projects import get_project
 from app.schemas import AgentCreate, AgentOut, AgentUpdate
 from app.templates import TEMPLATES, agents_for
@@ -42,7 +43,7 @@ def list_agents(project_id: int, db: Session = Depends(get_db)):
     return db.scalars(select(Agent).where(Agent.project_id == project_id).order_by(Agent.id)).all()
 
 
-@router.post("", response_model=AgentOut, status_code=201)
+@router.post("", response_model=AgentOut, status_code=201, dependencies=[Depends(require("edit_agents"))])
 def create_agent(project_id: int, body: AgentCreate, db: Session = Depends(get_db)):
     get_project(db, project_id)
     if _handle_taken(db, project_id, body.handle):
@@ -57,7 +58,7 @@ def create_agent(project_id: int, body: AgentCreate, db: Session = Depends(get_d
     return agent
 
 
-@router.post("/starter/{template}", response_model=list[AgentOut], status_code=201)
+@router.post("/starter/{template}", response_model=list[AgentOut], status_code=201, dependencies=[Depends(require("edit_agents"))])
 def add_starter_team(project_id: int, template: str, db: Session = Depends(get_db)):
     """One click adds a starter team. Agents whose handle already exists are left as they are."""
     get_project(db, project_id)
@@ -78,7 +79,7 @@ def read_agent(project_id: int, agent_id: int, db: Session = Depends(get_db)):
     return _get_agent(db, project_id, agent_id)
 
 
-@router.patch("/{agent_id}", response_model=AgentOut)
+@router.patch("/{agent_id}", response_model=AgentOut, dependencies=[Depends(require("edit_agents"))])
 def update_agent(project_id: int, agent_id: int, body: AgentUpdate, db: Session = Depends(get_db)):
     agent = _get_agent(db, project_id, agent_id)
     changes = {k: v for k, v in body.model_dump(exclude_unset=True).items() if v is not None}
@@ -90,7 +91,7 @@ def update_agent(project_id: int, agent_id: int, body: AgentUpdate, db: Session 
     return agent
 
 
-@router.delete("/{agent_id}", status_code=204)
+@router.delete("/{agent_id}", status_code=204, dependencies=[Depends(require("edit_agents"))])
 def delete_agent(project_id: int, agent_id: int, db: Session = Depends(get_db)):
     db.delete(_get_agent(db, project_id, agent_id))
     db.commit()
