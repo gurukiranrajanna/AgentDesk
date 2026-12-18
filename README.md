@@ -19,7 +19,7 @@ After: a hosted AgentDesk can leave the timing to the host. The host's scheduled
 - **Turning it on:** set `AGENTDESK_BACKUP_CRON_SECRET` to a random value of at least 32 characters (`python -c "import secrets; print(secrets.token_urlsafe(32))"`). That turns off the in-process nightly job. A shorter value stops AgentDesk from starting.
 - **The scheduled job:** once a night, send `POST /api/backups/scheduled` with the header `Authorization: Bearer <the secret>`, for example `curl -fsS -X POST -H "Authorization: Bearer $AGENTDESK_BACKUP_CRON_SECRET" https://your-agentdesk/api/backups/scheduled`. Railway, Render and Fly.io all have scheduled jobs that can run this; Vercel Cron sends the same header from its `CRON_SECRET`.
 - **Protection:** without the secret the endpoint answers 401, even for a signed-in owner, and with no secret set it doesn't exist (404).
-- **What it backs up:** the same backup as Settings > Take a backup now. On SQLite that's the database file; on Postgres it answers 409 until AD-149 adds Postgres dumps to object storage.
+- **What it backs up:** the same backup as `POST /api/backups` (AD-35). On SQLite that's the database file; on Postgres it answers 409 until AD-149 adds Postgres dumps to object storage.
 - **On a laptop:** nothing changes. Leave the secret empty and the nightly job runs as before.
 - **Code:** `backend/app/routes/backups.py` (`scheduled_backup`) and `backup_cron_secret` in `backend/app/config.py`.
 - **Tests:** `backend/tests/test_scheduled_backup.py` ("the scheduled job takes the day's backup without a session", "a wrong or missing secret is refused", "with a secret the in-process nightly job does not run", and more).
