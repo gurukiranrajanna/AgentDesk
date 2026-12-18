@@ -20,6 +20,7 @@ from app.schemas import HANDLE_PATTERN, FlowInput
 STEP_ID = r"^[a-z][a-z0-9_]{0,31}$"
 MAX_STEPS = 20
 MAX_TEXT = 8000
+MAX_RETRIES = 3  # extra tries a failing agent or webhook step may have (AD-50)
 
 # {{inputs.name}}, {{steps.id}} or {{previous}}, with optional spaces inside the braces.
 REF = re.compile(r"\{\{\s*(?:(inputs|steps)\.([a-z][a-z0-9_]*)|(previous))\s*\}\}")
@@ -38,7 +39,11 @@ class _Step(_Strict):
         return []
 
 
-class AgentStep(_Step):
+class _Retryable(_Step):
+    retries: int = Field(default=0, ge=0, le=MAX_RETRIES, description="Extra tries if the step fails (AD-50).")
+
+
+class AgentStep(_Retryable):
     """Ask one of the project's agents; its reply is the step's output."""
 
     type: Literal["agent"] = "agent"
@@ -49,7 +54,7 @@ class AgentStep(_Step):
         return [self.prompt]
 
 
-class WebhookStep(_Step):
+class WebhookStep(_Retryable):
     """POST to an allowlisted HTTPS address; the reply's text is the step's output."""
 
     type: Literal["webhook"] = "webhook"

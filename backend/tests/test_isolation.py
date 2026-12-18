@@ -15,7 +15,7 @@ from sqlalchemy import select, update
 
 from app.chat.routing import AgentTarget, UnknownTarget, route
 from app.db import Base
-from app.models import Agent, LlmKey, Project, Run, User
+from app.models import Agent, LlmKey, Project, Run, User, WorkflowRun
 from app.tenancy import INSTANCE_WIDE, SCOPED, bind, bind_to_message
 from app.workspaces import create_workspace
 
@@ -65,13 +65,15 @@ def alice_world(app, owner_client):
         alice = s.scalars(select(User).order_by(User.id)).first()
         key = LlmKey(user_id=alice.id, encrypted_key="enc", last4="aaaa", is_default=True)
         s.add(key)
+        workflow_run = WorkflowRun(project_id=pid, workflow_name=f"{SECRET} flow", definition="{}", status="failed")
+        s.add(workflow_run)
         s.commit()
-        key_id, alice_id = key.id, alice.id
+        key_id, alice_id, workflow_run_id = key.id, alice.id, workflow_run.id
     return {
         "project_id": pid, "agent_id": agent["id"], "flow_id": flow["id"], "task_id": task["id"],
         "artifact_id": art["id"], "number": 1, "approval_id": approval, "fact_id": fact["id"],
         "message_id": msg["id"], "run_id": run["id"], "key_id": key_id, "user_id": alice_id,
-        "invite_id": invite["id"],
+        "invite_id": invite["id"], "workflow_run_id": workflow_run_id,
         "workspace_id": c.get("/api/workspace").json()["id"], "template": None,
     }
 

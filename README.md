@@ -4,23 +4,24 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-49-step-types`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-50-run-history`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-49: step types: agent, webhook and approval**
+**AD-50: run history and retries**
 
-Before: only agent steps could run; a workflow with a webhook or approval step failed at that step.
+Before: runs were recorded but couldn't be read through the API, and a failed run could only be started over.
 
-After: all three step types run. An approval step pauses the run until the owner approves it, and nothing after it runs before then.
+After: each project's workflow runs and every step attempt can be read, and a failed run can be retried from the step that failed. The steps before it keep their outputs and don't run again.
 
-- **Webhook steps:** POST the step's body to an HTTPS address on the flow allowlist, with the flow secret header, the same rules as `@flow` webhooks. The reply's text is the step's output, with the secret taken out.
-- **Untrusted data:** when an agent step uses a webhook step's output, it gets it inside an untrusted-data block, so text from outside can't give the agent instructions.
-- **Approval steps:** ask the owner with an approval card in the project's chat. Approving carries the run on from the next step, and the step's output is `approved`. Rejecting stops the run there.
-- **Code:** `app/workflows/steps.py`, `app/workflows/engine.py` (`resume`), `app/routes/approvals.py`, migration `0024_workflow_step_approval`.
-- **Tests:** `tests/test_workflow_steps.py` (13 tests).
+- **History:** `GET /api/projects/{id}/workflow-runs` lists runs, newest first, with `status` and `workflow_id` filters and `before_id` paging. `GET /api/workflow-runs/{id}` shows one run with each step attempt: what it was given, what it gave back, its error, tokens and cost.
+- **Retry a failed run:** `POST /api/workflow-runs/{id}/retry` carries the run on from the failed step, as a new attempt, using the definition the run started with. Only a failed run can be retried, and only once at a time.
+- **Retries within a run:** agent and webhook steps take `retries` (0 to 3). A failing step tries again at once, up to that many times. Mistakes a retry can't fix, such as a missing agent or a blocked address, aren't retried.
+- **Approvals:** retrying a run stopped by a rejected approval asks the owner again.
+- **Code:** `app/routes/workflow_runs.py`, `app/workflows/engine.py` (`retry`).
+- **Tests:** `tests/test_workflow_history.py` (15 tests), and the isolation sweep now covers workflow runs.
 
 ## Built so far
 
@@ -147,6 +148,7 @@ V2, sprint 3 (workflow engine):
 1. AD-47: Workflow definition model
 2. AD-48: Workflow runner with steps
 3. AD-49: Step types: agent, webhook and approval
+4. AD-50: Run history and retries
 
 ## Run it
 

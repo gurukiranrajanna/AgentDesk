@@ -536,3 +536,7 @@ class WorkflowStepRun(Base):
     finished_at: Mapped[datetime | None] = mapped_column(default=None)
 
     run: Mapped[WorkflowRun] = relationship(back_populates="steps")
+
+    @property
+    def cost_usd(self) -> float:
+        return round((self.cost_micros or 0) / 1_000_000, 6)

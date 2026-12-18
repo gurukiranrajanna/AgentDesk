@@ -9,9 +9,10 @@ from tests.workspace_helpers import workspace_id
 EXAMPLE = {
     "inputs": [{"name": "topic", "description": "What to write about", "required": True}],
     "steps": [
-        {"id": "research", "name": "Research", "type": "agent", "agent": "researcher", "prompt": "Find facts about {{inputs.topic}}."},
+        {"id": "research", "name": "Research", "type": "agent", "agent": "researcher",
+         "prompt": "Find facts about {{inputs.topic}}.", "retries": 1},
         {"id": "approve", "name": "", "type": "approval", "message": "Publish this?\n\n{{steps.research}}"},
-        {"id": "post", "name": "Post it", "type": "webhook", "url": "https://hooks.example.com/post", "body": "{{previous}}"},
+        {"id": "post", "name": "Post it", "type": "webhook", "url": "https://hooks.example.com/post", "body": "{{previous}}", "retries": 0},
     ],
 }
 

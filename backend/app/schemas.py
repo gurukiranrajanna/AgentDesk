@@ -1,4 +1,5 @@
 """Pydantic v2 request and response models."""
+import json
 from datetime import datetime
 from typing import Literal
 
@@ -554,3 +555,55 @@ class InviteOut(Out):
 
 class InviteAccept(In):
     token: str = Field(min_length=10, max_length=200)
+
+
+class WorkflowStepRunOut(Out):
+    """One attempt at one step of a workflow run (AD-50)."""
+
+    id: int
+    position: int
+    step_id: str
+    step_type: str
+    attempt: int
+    status: str
+    input: str
+    output: str
+    error: str
+    agent_id: int | None
+    model: str
+    tokens_in: int
+    tokens_out: int
+    cost_usd: float
+    approval_id: int | None
+    started_at: datetime
+    finished_at: datetime | None
+
+
+class WorkflowRunOut(Out):
+    id: int
+    project_id: int
+    workflow_id: int | None
+    workflow_name: str
+    status: str
+    test: bool
+    inputs: dict[str, str]
+    output: str
+    error: str
+    message_id: int | None
+    started_by_user_id: int | None
+    created_at: datetime
+    finished_at: datetime | None
+
+    @field_validator("inputs", mode="before")
+    @classmethod
+    def _inputs(cls, value):
+        return json.loads(value or "{}") if isinstance(value, str) else value
+
+
+class WorkflowRunDetail(WorkflowRunOut):
+    steps: list[WorkflowStepRunOut]
+
+
+class WorkflowRunPage(BaseModel):
+    items: list[WorkflowRunOut]
+    next_before_id: int | None
