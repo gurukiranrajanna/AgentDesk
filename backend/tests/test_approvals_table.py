@@ -3,10 +3,11 @@ import pytest
 
 from app.approvals import AlreadyDecided, decide
 from app.models import Approval, Project
+from tests.workspace_helpers import workspace_id
 
 
 def pending(session):
-    p = Project(name="P")
+    p = Project(workspace_id=workspace_id(session), name="P")
     session.add(p)
     session.flush()
     a = Approval(project_id=p.id, description="Publish the landing page")

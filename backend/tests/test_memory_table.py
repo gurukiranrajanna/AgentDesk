@@ -2,10 +2,11 @@
 from sqlalchemy import select
 
 from app.models import MemoryFact, Message, Project
+from tests.workspace_helpers import workspace_id
 
 
 def test_fact_is_read_back_for_its_project_only(session):
-    a, b = Project(name="A"), Project(name="B")
+    a, b = Project(workspace_id=workspace_id(session), name="A"), Project(workspace_id=workspace_id(session), name="B")
     session.add_all([a, b])
     session.flush()
     msg = Message(project_id=a.id, sender_type="user", content="We ship on Fridays.")
@@ -22,7 +23,7 @@ def test_fact_is_read_back_for_its_project_only(session):
 
 
 def test_deleting_the_source_message_keeps_the_fact(session):
-    p = Project(name="A")
+    p = Project(workspace_id=workspace_id(session), name="A")
     session.add(p)
     session.flush()
     msg = Message(project_id=p.id, sender_type="user", content="x")

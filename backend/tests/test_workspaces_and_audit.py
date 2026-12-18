@@ -13,6 +13,7 @@ from app.migrations import alembic_config
 from app.models import AuditLogEntry, Project, User, Workspace, WorkspaceMember
 from tests.chat_helpers import KEY, post, setup_team
 from tests.conftest import OWNER
+from tests.workspace_helpers import workspace_id
 
 
 def log(app, **filters):
@@ -122,7 +123,7 @@ def test_history_outlives_the_workspace(owner_client, app):
 
 
 def test_changes_outside_a_request_are_logged_without_a_user(session):
-    session.add(Project(name="Made by a script"))
+    session.add(Project(workspace_id=workspace_id(session), name="Made by a script"))
     session.commit()
     (entry,) = session.scalars(select(AuditLogEntry).where(AuditLogEntry.entity == "projects")).all()
     assert entry.user_id is None and entry.action == "create"

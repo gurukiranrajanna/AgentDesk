@@ -4,23 +4,30 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-74-workspace-tables`, part of V2 sprint 1, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-38-workspace-isolation`, part of V2 sprint 1, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-74: workspaces, workspace members and an audit log of every change**
+**AD-38: every query is limited to your workspace, with checks that fail on any that isn't**
 
-Before: one owner and their data, with no idea of a team and no record of who changed what.
+Before: projects were limited to your workspace, but agents, chat, tasks, artifacts, approvals and the rest could still be reached by id from another workspace, and an agent could be summoned from another workspace's project.
 
-After: each user belongs to a workspace with a role, and every insert, update and delete is written to an audit log in the same transaction. The audit log names who made the change (or AgentDesk itself, for agent and flow work), the workspace, the kind of row and which fields changed, but never the values.
+After: everything a signed-in person reads or changes is limited to the workspace they're working in, and the isolation test suite proves it for every route. Agents working in the background only see their own workspace too.
 
-- **Tables** (migration `0018_workspaces_and_audit`): `workspaces`, `workspace_members` (one row per user per workspace, role `owner`, `admin` or `member`) and `audit_log`.
-- **Your existing data:** upgrading a V1 database gives the owner a workspace called "My workspace", with them as its owner. A new install creates it at first-run setup.
-- **Audit log** (`app/audit.py`): hooked into every database session. Sign-in tells the session who is acting and in which workspace. Changes from agent runs and flows have no user, which reads as AgentDesk. The audit log itself and spend metering aren't logged. Deleting a workspace or user keeps their history, with the link emptied.
-- **New tests** in `tests/test_workspaces_and_audit.py`: membership rules, the migration for a V1 owner, create, update and delete entries with the right user and fields, agent work logged as AgentDesk, no values in the log, history kept after a workspace is deleted.
-- Projects don't belong to a workspace yet; that's the next ticket, AD-36.
+- **How it works** (`app/tenancy.py`): signing in binds the database session to your workspace, and every database query in that session gets a filter for it, including lookups by id, related rows and bulk updates. A row in another workspace reads as missing, so routes answer 404 without checks of their own.
+- **Background work:** an agent run or flow binds its session to the workspace of the message or run it works on. Summoning `@other-project/agent` only finds projects in the same workspace.
+- **Every table is accounted for:** each one is either scoped or listed as install-wide with the reason (users, keys, workspaces, memberships, the install's settings and spend metering).
+- **Keys:** a project can only be pointed at one of your own keys. A project with no key of its own uses the default key of its workspace's first owner, never a key from another workspace.
+- **Install-wide steps:** the spend cap, time zone and backups cover every workspace, so only the account that set up AgentDesk can see or change them. (This replaces the owner-only backups and admin settings from AD-39.) Making the spend cap per workspace is a later change.
+- **The isolation suite** (`tests/test_isolation.py`):
+  - every table must be scoped or say why not;
+  - every route with an id in its path is called with another workspace's ids and must answer 404, with nothing changed;
+  - every list route is read from another workspace and must not show the first workspace's data;
+  - an agent can't be summoned across workspaces, and background work only sees its own workspace;
+  - route and chat code may not use raw SQL, which would skip the filter.
+  - Switching the filter off makes six of these tests fail, so the suite catches a regression.
 
 ## Built so far
 
@@ -120,6 +127,10 @@ V2, sprint 1 (users and workspaces):
 
 1. AD-40: Postgres as the database, and a copy from V1 SQLite
 2. AD-74: Workspaces, workspace members and an audit log of every change
+3. AD-36: Projects belong to a workspace, with email invites
+4. AD-37: Multi-user sign-up and login
+5. AD-39: Owner, admin and member roles
+6. AD-38: Workspace-scoped queries and isolation checks
 
 ## Run it
 
@@ -149,7 +160,7 @@ The copy builds the Postgres database from the migrations, refuses one that alre
 
 ### Settings
 
-Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`.
+Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`, `AGENTDESK_SIGNUP`.
 
 Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
 

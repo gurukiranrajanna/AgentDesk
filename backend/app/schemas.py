@@ -25,6 +25,14 @@ class OwnerSetup(In):
     password: str = Field(min_length=10, max_length=200)
 
 
+class SignUp(In):
+    """AD-37: make an account. With an invite token, you join that workspace; without one, you get your own."""
+
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=200)
+    invite_token: str | None = Field(default=None, min_length=1, max_length=200)
+
+
 class Me(Out):
     id: int
     email: str
@@ -33,6 +41,7 @@ class Me(Out):
 class AuthStatus(BaseModel):
     setup_needed: bool
     signed_in: bool
+    signup: Literal["invite", "open"] = "invite"
 
 
 class ProjectCreate(In):
@@ -416,3 +425,67 @@ class ProjectSummary(BaseModel):
     approvals_waiting: int
     model: str
     key: KeyStatus
+
+
+# --- V2 workspaces and invites (AD-36) ---------------------------------------------------------------
+
+WorkspaceRole = Literal["owner", "admin", "member"]
+InviteRole = Literal["admin", "member"]
+
+
+class WorkspaceCreate(In):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class WorkspaceUpdate(In):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class WorkspaceOut(BaseModel):
+    id: int
+    name: str
+    role: WorkspaceRole
+    current: bool
+
+
+class MemberOut(BaseModel):
+    user_id: int
+    email: str
+    role: WorkspaceRole
+
+
+class MemberUpdate(In):
+    role: WorkspaceRole
+
+
+class CurrentWorkspace(BaseModel):
+    id: int
+    name: str
+    role: WorkspaceRole
+    members: list[MemberOut]
+    permissions: list[str] = []
+
+
+class InviteCreate(In):
+    email: EmailStr
+    role: InviteRole = "member"
+
+
+class InviteCreated(Out):
+    id: int
+    email: str
+    role: InviteRole
+    expires_at: datetime
+    # Shown once. Send it to the person; AgentDesk keeps only a hash.
+    token: str
+
+
+class InvitePreview(BaseModel):
+    workspace_name: str
+    email: str
+    role: InviteRole
+    status: Literal["valid", "expired", "accepted", "revoked"]
+
+
+class InviteAccept(In):
+    token: str = Field(min_length=10, max_length=200)

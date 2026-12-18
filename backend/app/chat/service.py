@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app import approvals, flows, memory, owner_settings, untrusted
+from app import approvals, flows, memory, owner_settings, tenancy, untrusted
 from app.chat.events import MessageStream
 from app.chat.routing import AgentTarget, FlowTarget, Target, UnknownTarget, route
 from app.config import Settings
@@ -417,6 +417,7 @@ def _handoff_lines(text: str) -> str:
 def resume_flow(state, run_id: int) -> None:
     """Background entry point for an approved flow run (AD-76)."""
     with state.db.SessionLocal() as db:
+        tenancy.bind_to_run(db, run_id)  # AD-38: the run only sees its own workspace
         ChatService(
             db, state.runner_factory, state.cipher, defaults=state.settings,
             flow_transport=getattr(state, "flow_transport", None),
@@ -428,6 +429,7 @@ def dispatch(state, message_id: int) -> None:
     stream = state.streams.open(message_id)
     try:
         with state.db.SessionLocal() as db:
+            tenancy.bind_to_message(db, message_id)  # AD-38: agents only see their own workspace
             ChatService(
                 db, state.runner_factory, state.cipher,
                 max_steps=state.settings.max_steps_per_message, stream=stream, defaults=state.settings,

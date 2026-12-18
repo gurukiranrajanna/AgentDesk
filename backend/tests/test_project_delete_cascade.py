@@ -3,6 +3,7 @@ from sqlalchemy import inspect, select, text
 
 from app.db import Base
 from app.models import Agent, LlmKey, Message, Project, Run, User
+from tests.workspace_helpers import workspace_id
 
 
 def _seed(session):
@@ -12,7 +13,7 @@ def _seed(session):
     key = LlmKey(user_id=user.id, encrypted_key="enc", last4="abcd", is_default=False)
     session.add(key)
     session.flush()
-    project = Project(name="Shop", llm_key_id=key.id)
+    project = Project(workspace_id=workspace_id(session), name="Shop", llm_key_id=key.id)
     session.add(project)
     session.flush()
     agent = Agent(project_id=project.id, name="CEO", handle="ceo")

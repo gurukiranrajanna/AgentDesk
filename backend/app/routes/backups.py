@@ -5,13 +5,13 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from app import owner_settings
-from app.auth import require_owner
 from app.backup import BackupUnavailable, backup_now, list_backups, local_day
 from app.deps import get_db
 from app.errors import ApiError
+from app.permissions import require_install_admin
 from app.schemas import BackupOut
 
-router = APIRouter(prefix="/api/backups", tags=["backups"], dependencies=[Depends(require_owner)])
+router = APIRouter(prefix="/api/backups", tags=["backups"], dependencies=[Depends(require_install_admin)])
 
 
 def _out(b) -> BackupOut:
