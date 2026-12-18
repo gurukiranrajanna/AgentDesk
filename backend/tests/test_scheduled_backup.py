@@ -10,7 +10,7 @@ from app.config import MissingSecretError
 from app.main import create_app
 from tests.conftest import TEST_POSTGRES_URL
 
-SECRET = "cron-secret-for-tests-0123456789abcdef"
+SECRET = "cron-" + "x" * 32  # a test value, long enough for the 32-character rule
 
 
 @pytest.fixture
