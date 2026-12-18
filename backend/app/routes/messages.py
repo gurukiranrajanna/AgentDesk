@@ -14,7 +14,7 @@ from app.auth import Membership, current_membership, require_owner
 from app.chat.service import dispatch
 from app.deps import get_db
 from app.errors import ApiError, not_found
-from app.models import Message, Task
+from app.models import Message, SlackThread, Task
 from app.routes.projects import get_project
 from app.schemas import MessageCreate, MessageOut, MessagePage
 
@@ -61,8 +61,16 @@ def post_message(
                 422, "validation_error", "The task must belong to this project.",
                 [{"field": "task_id", "message": f"Task {body.task_id} is not in this project."}],
             )
+    if body.slack_thread_id is not None:
+        thread = db.get(SlackThread, body.slack_thread_id)
+        if thread is None or thread.project_id != project_id:
+            raise ApiError(
+                422, "validation_error", "The Slack thread must belong to this project.",
+                [{"field": "slack_thread_id", "message": f"Slack thread {body.slack_thread_id} is not in this project."}],
+            )
     message = Message(
-        project_id=project_id, sender_type="user", content=body.content, task_id=body.task_id, user_id=m.user.id
+        project_id=project_id, sender_type="user", content=body.content, task_id=body.task_id, user_id=m.user.id,
+        slack_thread_id=body.slack_thread_id,
     )
     db.add(message)
     db.commit()

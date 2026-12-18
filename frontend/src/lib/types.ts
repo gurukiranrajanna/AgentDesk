@@ -110,6 +110,7 @@ export interface Message {
   created_at: string;
   task_id: number | null;
   approval_id: number | null;
+  slack_thread_id?: number | null; // AD-60: part of a Slack thread
 }
 
 export interface MessagePage {

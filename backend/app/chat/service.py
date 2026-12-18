@@ -380,6 +380,7 @@ class ChatService:
             "id": message.id, "project_id": message.project_id, "sender_type": message.sender_type,
             "agent_id": message.agent_id, "content": message.content, "created_at": message.created_at.isoformat(),
             "task_id": message.task_id, "approval_id": message.approval_id,
+            "slack_thread_id": message.slack_thread_id,
         })
 
     def _fail(self, run: Run, agent: Agent, error: str, where: int | None = None) -> None:

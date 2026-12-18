@@ -144,8 +144,12 @@ export const api = {
   messages: {
     list: (pid: number, before?: number, limit = 50) =>
       get<T.MessagePage>(`${p(pid)}/messages${query({ before, limit })}`),
-    send: (pid: number, content: string, taskId?: number) =>
-      post<T.Message>(`${p(pid)}/messages`, { content, task_id: taskId ?? null }),
+    send: (pid: number, content: string, taskId?: number, slackThreadId?: number) =>
+      post<T.Message>(`${p(pid)}/messages`, {
+        content,
+        task_id: taskId ?? null,
+        ...(slackThreadId ? { slack_thread_id: slackThreadId } : {}),
+      }),
     streamUrl: (pid: number, messageId: number) => `${p(pid)}/messages/${messageId}/stream`,
   },
   runs: {

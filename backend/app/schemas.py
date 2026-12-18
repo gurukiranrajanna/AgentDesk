@@ -199,6 +199,8 @@ class MessageCreate(In):
     content: str = Field(min_length=1, max_length=20000)
     # Link the message, and the agent runs it starts, to a task (AD-119).
     task_id: int | None = Field(default=None, ge=1)
+    # AD-60: reply in a Slack thread of this project; the message is posted there too.
+    slack_thread_id: int | None = Field(default=None, ge=1)
 
 
 class MessageOut(Out):
@@ -211,6 +213,7 @@ class MessageOut(Out):
     created_at: datetime
     task_id: int | None
     approval_id: int | None
+    slack_thread_id: int | None = None  # AD-60: the message is part of a Slack thread
 
 
 class MessagePage(BaseModel):

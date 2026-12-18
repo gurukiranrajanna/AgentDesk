@@ -4,25 +4,24 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-59-slack-approvals`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-60-slack-thread-sync`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-59: Approval buttons in Slack**
+**AD-60: Slack thread sync**
 
-Before: an approval asked for in a Slack thread could only be decided on the web.
+Before: only @AgentDesk mentions reached the project, and nothing written on the web reached Slack.
 
-After: an approval card in a Slack thread has Approve and Reject buttons. A press decides the request with the same rules as the web, and the approval log records who decided and that it was in Slack.
+After: a Slack thread and its project chat stay in step. A reply in the thread appears in the chat, and a reply in the chat can go to the thread.
 
-- **Buttons:** when an agent writes "Approval needed:" while answering a Slack thread, the card posted to the thread has Approve and Reject. After a decision, on the web or in Slack, the card loses its buttons and says, for example, "Approved by owner in Slack".
-- **Same rules as the web:** the person who pressed is matched to a member by email, only roles allowed to approve can decide (owners and admins), a request is decided once, and a late press only gets a note saying it was already decided. Everyone else gets a note only they can see.
-- **What happens next:** the same as on the web, through one shared module: an approved agent carries on and answers in the thread, an artifact is approved, a paused workflow or flow resumes, and a rejection stops it.
-- **Approval log:** each approval now keeps who decided and where (`web` or `slack`). The Approvals page shows it, like "decided ... by max@example.com in Slack".
-- **Setting up the Slack app:** under Interactivity & Shortcuts, turn interactivity on and set the request URL to `<public url>/api/slack/interactions`.
-- **Code:** `backend/app/decisions.py` (what follows a decision, shared by the web and Slack), `backend/app/slack/interactions.py`, card buttons in `backend/app/slack/sync.py`, `POST /api/slack/interactions`, and migration 0028 (`approvals.decided_by_user_id`, `decided_via`).
-- **Tests:** `backend/tests/test_slack_approvals.py`, including "approving in Slack is recorded and the agent carries on"; `frontend/src/pages/ApprovalsPage.test.tsx`.
+- **From Slack:** once a thread has AgentDesk in it, every reply there from a member goes into the project chat as theirs, with or without @AgentDesk. A reply that names an agent, like `@ceo what about pricing?`, is answered in the thread. Edits, deletions, bots and people who aren't members stay in Slack.
+- **From the web:** messages from a Slack thread show a Slack mark in the chat. Press Reply in Slack thread, and what you send goes to the thread too, as "*you* (in AgentDesk): ...", followed by the agents' answers. Stop replying in Slack goes back to web-only messages.
+- **No doubles:** a reply that mentions @AgentDesk arrives from Slack twice (as a mention and as a message), and is added once. Nothing that came from Slack is posted back.
+- **Setting up the Slack app:** under Event Subscriptions, also subscribe the bot to `message.channels` and `message.groups`.
+- **Code:** thread replies in `backend/app/slack/events.py`, `slack_thread_id` on `POST /api/projects/{id}/messages` and in messages, and the Slack mark and thread reply in `frontend/src/pages/project/ChatPage.tsx`.
+- **Tests:** `backend/tests/test_slack_threads.py` ("a reply in Slack appears in the chat", "a reply on the web appears in the Slack thread", and more); `frontend/src/pages/project/ChatSlack.test.tsx`.
 
 ## Built so far
 
@@ -169,6 +168,7 @@ V2, sprint 5 (Slack):
 1. AD-57: Slack app install and OAuth
 2. AD-58: Slack mentions go to the same router as the web chat, with replies in a thread.
 3. AD-59: approve or reject from Slack buttons, recorded in the approval log.
+4. AD-60: Slack threads and project chats stay in step, both ways.
 
 ## Run it
 
