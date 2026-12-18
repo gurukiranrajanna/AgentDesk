@@ -21,7 +21,7 @@ After: each project's workflow runs and every step attempt can be read, and a fa
 - **Retries within a run:** agent and webhook steps take `retries` (0 to 3). A failing step tries again at once, up to that many times. Mistakes a retry can't fix, such as a missing agent or a blocked address, aren't retried.
 - **Approvals:** retrying a run stopped by a rejected approval asks the owner again.
 - **Code:** `app/routes/workflow_runs.py`, `app/workflows/engine.py` (`retry`).
-- **Tests:** `tests/test_workflow_history.py` (15 tests), and the isolation sweep now covers workflow runs.
+- **Tests:** `tests/test_workflow_history.py` (14 tests), and the isolation sweep now covers workflow runs.
 
 ## Built so far
 
