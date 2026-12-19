@@ -4,32 +4,35 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-156-discord-connection`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-157-discord-routing`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-156: Discord bot connection (in place of WhatsApp)**
+**AD-157: Discord messages go to the same router as the web chat**
 
-Before: the Connections page had a WhatsApp placeholder, and there was no way to reach your agents from a free chat app other than Slack.
+Before: Discord could be connected (AD-156), but `/agentdesk` only said which project a channel talked to.
 
-After: an owner or admin can connect a Discord server to the workspace and link its text channels to projects. Discord's calls to AgentDesk are checked against the app's public key, so nobody else can send them.
+After: `/agentdesk ask` in a linked channel sends the message to that project's agents, and their replies come back in Discord. An @cto question gets the same agent and the same reply as on the web.
 
-- **Connect:** on Settings > Connections, press "Add the AgentDesk bot to your Discord server" (Discord's own page opens), then pick that server and press Connect Discord. AgentDesk adds the `/agentdesk` command to that server only, so it shows up right away.
-- **One server, one workspace:** a Discord server already connected to another AgentDesk workspace can't be picked.
-- **Channels:** link a text channel to a project. On this branch, `/agentdesk` in a channel says which project it talks to, or why it doesn't yet. Sending messages to agents comes in AD-157.
-- **Broken connection:** if Discord stops accepting the bot (its token was reset, or it was removed from the server), the card says so. Picking the server again fixes it. Disconnecting takes the command off the server.
-- **Why a slash command:** a bot can only read ordinary messages through a live connection and a special Discord permission. A slash command needs neither, and Discord sends it over https like Slack's events.
-- **Cost:** Discord bots are free.
-- **Tests:** `backend/tests/test_discord_connection.py` (signatures, connecting, channels, broken and disconnected states) and the Discord tests in `frontend/src/pages/ConnectionsPage.test.tsx`. The security check now guards 27 controls.
+- **Ask:** type `/agentdesk ask message:@cto which database should we use?` Discord shows "AgentDesk is thinking…" and the agent's reply replaces it. A handoff to another agent arrives as its own message, and a long reply is split to fit Discord's 2,000-character limit.
+- **Link your account once:** Discord doesn't tell bots anyone's email, so each member presses "Link my Discord account" under Settings > Connections and types `/agentdesk link code:XXXX-XXXX` in Discord. The code works once and only for ten minutes. After that, their messages come in as theirs, with their role and the project's summon rules.
+- **Removed members:** someone taken out of the workspace can't send messages from Discord any more, even with a linked account.
+- **After 15 minutes:** Discord's reply window lasts 15 minutes. A slower answer is posted in the channel by the bot instead.
+- **No surprise pings:** replies never ping @everyone, roles or people.
+- **Approvals:** an approval request shows in Discord with a note to approve or reject it in AgentDesk. Buttons in Discord aren't part of this ticket.
+- **Stored safely:** the interaction's token, which can post replies for 15 minutes, is stored encrypted. Link codes are stored only as hashes.
+- **Tests:** `backend/tests/test_discord_routing.py`, the Discord account tests in `frontend/src/pages/ConnectionsPage.test.tsx`, and AD-156/AD-157 in the V2 coverage map. The security check now guards 29 controls.
 
 Set up Discord (whoever runs AgentDesk, once):
 
 1. Set `AGENTDESK_PUBLIC_URL` to an https address Discord can reach (a domain, or a tunnel such as ngrok or Cloudflare Tunnel).
 2. At discord.com/developers/applications, make an application. On General Information, copy the Application ID and the Public Key into `AGENTDESK_DISCORD_APPLICATION_ID` and `AGENTDESK_DISCORD_PUBLIC_KEY`, and set Interactions Endpoint URL to `https://YOUR-ADDRESS/api/discord/interactions`.
 3. On the Bot page, reset the token and copy it into `AGENTDESK_DISCORD_BOT_TOKEN`. Keep it out of git.
-4. Restart AgentDesk, then connect the server from Settings > Connections.
+4. Restart AgentDesk.
+
+Then connect the server under Settings > Connections, link a channel to a project, link your own account, and use `/agentdesk ask` in that channel.
 
 ## Built so far
 
@@ -186,8 +189,9 @@ V2, sprint 6 (Mobile and launch):
 2. AD-148: a hosted server's scheduled job takes the nightly backup through a protected endpoint.
 3. AD-149: on Postgres, backups are pg_dump files in an S3-compatible bucket, with a restore command.
 4. AD-66: a load test for the chat router, fixes for what broke under load, and a security checklist.
-5. AD-133: acceptance tests for V2 users, workspaces and Slack (WhatsApp waits on the provider choice).
+5. AD-133: acceptance tests for V2 users, workspaces and Slack (WhatsApp was later set aside for Discord).
 6. AD-156: connect a Discord server and link its channels to projects (in place of WhatsApp).
+7. AD-157: /agentdesk ask in Discord reaches the same agents as the web, with replies back in Discord.
 
 ## Run it
 

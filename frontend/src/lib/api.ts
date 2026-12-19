@@ -104,6 +104,9 @@ export const api = {
     channels: () => get<T.DiscordChannel[]>("/api/discord/channels"),
     link: (pid: number, channelId: string | null) =>
       put<T.DiscordLink | null>(`${p(pid)}/discord-channel`, { channel_id: channelId }),
+    me: () => get<T.DiscordMe>("/api/discord/me"),
+    linkCode: () => post<T.DiscordLinkCode>("/api/discord/link-code"),
+    unlinkMe: () => del("/api/discord/me"),
   },
   workspace: {
     current: () => get<T.CurrentWorkspace>("/api/workspace"),
