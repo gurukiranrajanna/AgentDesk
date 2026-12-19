@@ -63,6 +63,7 @@ async function request<R>(method: string, path: string, body?: unknown): Promise
 const get = <R>(path: string) => request<R>("GET", path);
 const post = <R>(path: string, body?: unknown) => request<R>("POST", path, body ?? {});
 const patch = <R>(path: string, body: unknown) => request<R>("PATCH", path, body);
+const put = <R>(path: string, body: unknown) => request<R>("PUT", path, body);
 const del = (path: string) => request<void>("DELETE", path);
 
 function query(params: Record<string, string | number | undefined | null>): string {
@@ -83,6 +84,29 @@ export const api = {
       post<T.Me>("/api/auth/signup", { email, password, invite_token: inviteToken ?? null }),
     logout: () => post<void>("/api/auth/logout"),
     me: () => get<T.Me>("/api/auth/me"),
+  },
+  slack: {
+    status: () => get<T.SlackStatus>("/api/slack"),
+    install: () => post<{ url: string }>("/api/slack/install"),
+    disconnect: () => del("/api/slack"),
+    channels: () => get<T.SlackChannel[]>("/api/slack/channels"),
+    links: () => get<T.SlackLink[]>("/api/slack/links"),
+    link: (pid: number, channelId: string | null) =>
+      put<T.SlackLink | null>(`${p(pid)}/slack-channel`, { channel_id: channelId }),
+    setNotify: (channelId: string | null) =>
+      put<T.SlackNotify>("/api/slack/notify-channel", { channel_id: channelId }),
+  },
+  discord: {
+    status: () => get<T.DiscordStatus>("/api/discord"),
+    servers: () => get<T.DiscordServer[]>("/api/discord/servers"),
+    connect: (guildId: string) => put<T.DiscordStatus>("/api/discord/server", { guild_id: guildId }),
+    disconnect: () => del("/api/discord"),
+    channels: () => get<T.DiscordChannel[]>("/api/discord/channels"),
+    link: (pid: number, channelId: string | null) =>
+      put<T.DiscordLink | null>(`${p(pid)}/discord-channel`, { channel_id: channelId }),
+    me: () => get<T.DiscordMe>("/api/discord/me"),
+    linkCode: () => post<T.DiscordLinkCode>("/api/discord/link-code"),
+    unlinkMe: () => del("/api/discord/me"),
   },
   workspace: {
     current: () => get<T.CurrentWorkspace>("/api/workspace"),
@@ -134,8 +158,12 @@ export const api = {
   messages: {
     list: (pid: number, before?: number, limit = 50) =>
       get<T.MessagePage>(`${p(pid)}/messages${query({ before, limit })}`),
-    send: (pid: number, content: string, taskId?: number) =>
-      post<T.Message>(`${p(pid)}/messages`, { content, task_id: taskId ?? null }),
+    send: (pid: number, content: string, taskId?: number, slackThreadId?: number) =>
+      post<T.Message>(`${p(pid)}/messages`, {
+        content,
+        task_id: taskId ?? null,
+        ...(slackThreadId ? { slack_thread_id: slackThreadId } : {}),
+      }),
     streamUrl: (pid: number, messageId: number) => `${p(pid)}/messages/${messageId}/stream`,
   },
   runs: {

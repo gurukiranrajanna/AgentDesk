@@ -9,15 +9,18 @@ class AlreadyDecided(Exception):
     pass
 
 
-def decide(db: Session, approval: Approval, status: str) -> Approval:
+VIA = ("web", "slack")
+
+
+def decide(db: Session, approval: Approval, status: str, *, user_id: int | None = None, via: str | None = None) -> Approval:
     """Approve or reject a pending request. The update only matches while it is still pending,
-    so two decisions racing each other can't both win. The caller commits."""
-    if status not in ("approved", "rejected"):
+    so two decisions racing each other can't both win. Who decided, and where, is kept (AD-59). The caller commits."""
+    if status not in ("approved", "rejected") or (via is not None and via not in VIA):
         raise ValueError(status)
     result = db.execute(
         update(Approval)
         .where(Approval.id == approval.id, Approval.status == "pending")
-        .values(status=status, decided_at=utcnow())
+        .values(status=status, decided_at=utcnow(), decided_by_user_id=user_id, decided_via=via)
         .execution_options(synchronize_session=False)
     )
     if result.rowcount != 1:
