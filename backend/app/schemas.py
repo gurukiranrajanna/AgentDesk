@@ -684,3 +684,59 @@ class SlackNotifyOut(BaseModel):
 
 class SlackChannelChoice(In):
     channel_id: str | None = Field(default=None, max_length=32, pattern=r"^[CG][A-Z0-9]+$")
+
+
+class DiscordStatus(Out):
+    """AD-156: whether Discord can be connected here, and the connected server if there is one."""
+
+    configured: bool  # the server has the bot's details and a public address
+    connected: bool
+    status: Literal["active", "broken"] | None = None
+    guild_id: str = ""
+    guild_name: str = ""
+    error: str = ""
+    connected_at: datetime | None = None
+    invite_url: str = ""  # Discord's page to add the bot to a server
+    can_manage: bool = False
+
+
+class DiscordServerOut(Out):
+    """A Discord server the bot has been added to, and whether another AgentDesk workspace has it."""
+
+    id: str
+    name: str
+    taken: bool = False
+
+
+class DiscordServerChoice(In):
+    guild_id: str = Field(min_length=1, max_length=32, pattern=r"^[0-9]+$")
+
+
+class DiscordChannelOut(Out):
+    id: str
+    name: str
+    project_id: int | None = None
+
+
+class DiscordLinkOut(Out):
+    project_id: int
+    channel_id: str
+    channel_name: str
+
+
+class DiscordChannelChoice(In):
+    channel_id: str | None = Field(default=None, max_length=32, pattern=r"^[0-9]+$")
+
+
+class DiscordLinkCodeOut(BaseModel):
+    """AD-157: the code a member types as /agentdesk link in Discord, and when it stops working."""
+
+    code: str
+    expires_at: datetime
+
+
+class DiscordMeOut(BaseModel):
+    """AD-157: whether the signed-in member's Discord account is linked."""
+
+    linked: bool
+    discord_username: str = ""

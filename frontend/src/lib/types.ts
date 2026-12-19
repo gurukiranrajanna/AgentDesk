@@ -405,3 +405,47 @@ export interface SlackLink {
   channel_name: string;
   bot_in_channel: boolean;
 }
+
+/** AD-156: the workspace's Discord server, connected in place of WhatsApp. */
+export interface DiscordStatus {
+  configured: boolean;
+  connected: boolean;
+  status: "active" | "broken" | null;
+  guild_id: string;
+  guild_name: string;
+  error: string;
+  connected_at: string | null;
+  /** Discord's page to add the bot to a server. Empty until Discord is set up on the server. */
+  invite_url: string;
+  can_manage: boolean;
+}
+
+/** A Discord server the bot is in; taken means another AgentDesk workspace has it. */
+export interface DiscordServer {
+  id: string;
+  name: string;
+  taken: boolean;
+}
+
+export interface DiscordChannel {
+  id: string;
+  name: string;
+  project_id: number | null;
+}
+
+export interface DiscordLink {
+  project_id: number;
+  channel_id: string;
+  channel_name: string;
+}
+
+/** AD-157: the code a member types as /agentdesk link in Discord. */
+export interface DiscordLinkCode {
+  code: string;
+  expires_at: string;
+}
+
+export interface DiscordMe {
+  linked: boolean;
+  discord_username: string;
+}

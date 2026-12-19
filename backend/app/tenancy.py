@@ -23,6 +23,11 @@ from app.models import (
     Artifact,
     ArtifactVersion,
     AuditLogEntry,
+    DiscordChannel,
+    DiscordInstall,
+    DiscordLinkCode,
+    DiscordMember,
+    DiscordRequest,
     Flow,
     LlmKey,
     MemoryFact,
@@ -76,6 +81,13 @@ SCOPED: dict[type, Callable] = {
     AuditLogEntry: lambda ws: AuditLogEntry.workspace_id == ws,
     Summon: lambda ws: Summon.workspace_id == ws,
     SlackInstall: lambda ws: SlackInstall.workspace_id == ws,
+    DiscordInstall: lambda ws: DiscordInstall.workspace_id == ws,  # AD-156
+    DiscordChannel: lambda ws: DiscordChannel.project_id.in_(_projects(ws)),
+    DiscordMember: lambda ws: DiscordMember.install_id.in_(  # AD-157
+        select(DiscordInstall.id).where(DiscordInstall.workspace_id == ws)
+    ),
+    DiscordLinkCode: lambda ws: DiscordLinkCode.workspace_id == ws,
+    DiscordRequest: lambda ws: DiscordRequest.project_id.in_(_projects(ws)),
     SlackChannel: lambda ws: SlackChannel.project_id.in_(_projects(ws)),
     SlackThread: lambda ws: SlackThread.project_id.in_(_projects(ws)),
     SlackPost: lambda ws: SlackPost.install_id.in_(select(SlackInstall.id).where(SlackInstall.workspace_id == ws)),

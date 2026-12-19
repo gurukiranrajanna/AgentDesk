@@ -7,7 +7,7 @@ from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REQUIRED_SECRETS = {
@@ -87,6 +87,31 @@ class Settings(BaseSettings):
     slack_signing_secret: SecretStr | None = None
     # AD-61: how often new approvals and finished workflow runs are posted to Slack. 0 turns the loop off.
     slack_notify_seconds: float = 3.0
+    # AD-156: a Discord bot, from the Discord developer portal (General Information and Bot pages). Discord calls
+    # the interactions endpoint at public_url, so public_url is needed too. The bot token never leaves the server.
+    discord_application_id: str = ""
+    discord_public_key: str = ""
+    discord_bot_token: SecretStr | None = None
+
+    # AD-147: true on a hosted server (the Docker image sets it). Every request then arrived over https through the
+    # host's proxy, so cookies are always Secure. `python -m app.hosted` refuses to start without the settings below.
+    hosted: bool = False
+    # AD-147: Host names allowed besides localhost and public_url, e.g. the backend's own onrender.com address.
+    allowed_hosts: list[str] = []
+    # AD-147: Render sets this to the service's onrender.com address; it's allowed too, for Render's health checks.
+    render_external_hostname: str = Field(default="", validation_alias="RENDER_EXTERNAL_HOSTNAME")
+    # AD-147: the secret the Vercel frontend adds to every request it forwards (header x-agentdesk-proxy). With it set,
+    # the backend answers only requests that came through Vercel, and trusts Vercel's x-real-ip for the visitor's IP.
+    proxy_secret: SecretStr | None = None
+
+    @field_validator("database_url")
+    @classmethod
+    def _psycopg_driver(cls, url: str) -> str:
+        """AD-147: hosts hand out postgres:// or postgresql:// addresses; AgentDesk talks to Postgres with psycopg 3."""
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url[len(prefix):]
+        return url
 
 
 def check_required_secrets(settings: Settings) -> None:
@@ -95,6 +120,11 @@ def check_required_secrets(settings: Settings) -> None:
         raise MissingSecretError(
             "AgentDesk cannot start: set " + ", ".join(missing) + " in the environment or in backend/.env. "
             "See backend/.env.example for how to generate them."
+        )
+    if 0 < len(proxy_secret(settings)) < 32:  # AD-147: anyone who guesses it can skip the Vercel proxy
+        raise MissingSecretError(
+            "AgentDesk cannot start: AGENTDESK_PROXY_SECRET must be at least 32 characters. "
+            "See backend/.env.example for how to generate one."
         )
     if 0 < len(backup_cron_secret(settings)) < 32:  # AD-148: anyone who guesses it can start backups
         raise MissingSecretError(
@@ -109,10 +139,25 @@ def served_over_https(settings: Settings, host: str | None) -> bool:
     Those get Secure cookies and HSTS. The same server reached at localhost (a laptop with a tunnel for Slack)
     is plain http, where Secure cookies would never come back.
     """
+    if settings.hosted:  # AD-147: the host's proxy ends https, so every request reached it over https
+        return True
     url = settings.public_url.strip()
     if not url.lower().startswith("https://"):
         return False
     return bool(host) and (urlsplit(url).hostname or "").lower() == host.lower()
+
+
+def proxy_secret(settings: Settings) -> str:
+    """AD-147: the secret the Vercel frontend sends with each request it forwards, or "" when there is none."""
+    return _value(settings.proxy_secret)
+
+
+def extra_hosts(settings: Settings) -> list[str]:
+    """AD-147: Host names allowed besides localhost and the public address."""
+    hosts = [h.strip().lower() for h in settings.allowed_hosts if h.strip()]
+    if settings.render_external_hostname.strip():
+        hosts.append(settings.render_external_hostname.strip().lower())
+    return hosts
 
 
 def backup_cron_secret(settings: Settings) -> str:
@@ -125,6 +170,14 @@ def slack_configured(settings: Settings) -> bool:
     return bool(
         settings.public_url.strip() and settings.slack_client_id.strip()
         and _value(settings.slack_client_secret) and _value(settings.slack_signing_secret)
+    )
+
+
+def discord_configured(settings: Settings) -> bool:
+    """AD-156: Discord can be connected only once the server has the bot's details and a public address."""
+    return bool(
+        settings.public_url.strip() and settings.discord_application_id.strip()
+        and settings.discord_public_key.strip() and _value(settings.discord_bot_token)
     )
 
 
