@@ -4,25 +4,23 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-149-backup-object-storage`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-65-launch-docs`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-149: Postgres backups to object storage**
+**AD-65: launch checklist and docs**
 
-Before: backups only worked on SQLite. On Postgres, `POST /api/backups` answered 409, so a hosted AgentDesk had no backups of its own.
+Before: setting up a hosted AgentDesk meant piecing it together from each branch's notes, and there was no guide for the people using it.
 
-After: on Postgres, each backup is a `pg_dump` file uploaded to an S3-compatible bucket (AWS S3, Cloudflare R2, Backblaze B2, MinIO). The same `AGENTDESK_BACKUP_KEEP` days are kept, and older ones are deleted from the bucket.
+After: three guides cover launch from start to finish, so a new person can set up an account and get going from the docs alone.
 
-- **Turning it on:** set `AGENTDESK_BACKUP_S3_BUCKET`, and for anything but AWS S3 also `AGENTDESK_BACKUP_S3_ENDPOINT_URL` and `AGENTDESK_BACKUP_S3_REGION`. Give an access key in `AGENTDESK_BACKUP_S3_ACCESS_KEY_ID` and `AGENTDESK_BACKUP_S3_SECRET_ACCESS_KEY`, or leave both empty to use the host's own credentials. The server needs `pg_dump` installed. See `backend/.env.example`.
-- **Taking backups:** `POST /api/backups` and the scheduled endpoint from AD-148 both write the day's dump to the bucket, named `agentdesk-YYYY-MM-DD.dump` under `AGENTDESK_BACKUP_S3_PREFIX`. `GET /api/backups` lists what's in the bucket.
-- **Restoring:** `python -m app.restore_backup --list` shows the backups, and `python -m app.restore_backup agentdesk-2026-12-18.dump --into <postgres URL> --yes` loads one, replacing that database's tables. Restore into a new, empty database first to check it.
-- **Safety:** the database password reaches `pg_dump` through its environment, never the command line. A bucket error comes back as one plain message with its error code, never the keys.
-- **On SQLite:** nothing changes. Backups still go to `AGENTDESK_BACKUP_DIR`.
-- **Code:** `backend/app/backup_store.py`, `backend/app/restore_backup.py`, and the `AGENTDESK_BACKUP_S3_` settings in `backend/app/config.py`.
-- **Tests:** `backend/tests/test_backup_store.py` ("a backup restores into a fresh database" dumps a real Postgres database, stores it, and restores it into an empty one with the same rows; "only the newest days are kept"; "a bucket error is one plain message"; and more).
+- **[Hosting AgentDesk](docs/hosting.md):** what it costs, the two secrets to make, the Render and Vercel steps, creating the owner account, inviting the team, Slack and Discord, and backups.
+- **[Using AgentDesk](docs/user-guide.md):** for everyone on the team: getting in with an invite, projects and agents, @ mentions and summons, tasks, approvals, workflows, roles, Slack, Discord and spending.
+- **[Launch checklist](docs/launch-checklist.md):** the things to tick off before inviting people, including creating the owner account straight away and testing a restore.
+- **First-run page:** the owner sign-up no longer says "for this computer", since a hosted AgentDesk isn't on one.
+- **Tests:** `backend/tests/test_docs.py` checks that the guides link only to files that exist, name every value Render and Vercel ask for, name only addresses the backend really serves, and are linked from this README.
 
 ## Built so far
 
@@ -178,6 +176,13 @@ V2, sprint 6 (Mobile and launch):
 1. AD-64: the chat and approvals screens fit a phone screen.
 2. AD-148: a hosted server's scheduled job takes the nightly backup through a protected endpoint.
 3. AD-149: on Postgres, backups are pg_dump files in an S3-compatible bucket, with a restore command.
+4. AD-66: a load test for the chat router, fixes for what broke under load, and a security checklist.
+5. AD-133: acceptance tests for V2 users, workspaces and Slack (WhatsApp was later set aside for Discord).
+6. AD-156: connect a Discord server and link its channels to projects (in place of WhatsApp).
+7. AD-157: /agentdesk ask in Discord reaches the same agents as the web, with replies back in Discord.
+8. AD-147: the backend deploys to Render as an always-on Docker service with Postgres, after CI passes.
+9. AD-146: the frontend deploys to Vercel and forwards /api to the Render backend with the proxy secret.
+10. AD-65: a hosting guide, a user guide and a launch checklist in docs/.
 
 ## Run it
 
@@ -207,7 +212,7 @@ The copy builds the Postgres database from the migrations, refuses one that alre
 
 ### Settings
 
-Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`, `AGENTDESK_SIGNUP`.
+Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`, `AGENTDESK_SIGNUP`, `AGENTDESK_PUBLIC_URL`, the `AGENTDESK_SLACK_` settings, the `AGENTDESK_DISCORD_` settings, `AGENTDESK_HOSTED`, `AGENTDESK_PROXY_SECRET` and `AGENTDESK_ALLOWED_HOSTS`.
 
 Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
 
@@ -234,4 +239,5 @@ Before the first `npm run e2e`, run `npx playwright install chromium`. The test 
 - `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
 - `TESTING.md` maps each testing ticket to its tests.
 - `python scripts/check_security_tests.py` (in `backend/`) checks that each security control has a test that fails without it.
-- CI runs four jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), backend-postgres (the same tests and migrations on Postgres 16), frontend (typecheck, ESLint, unit tests, build), and security (gitleaks, pip-audit, npm audit). Pushes to main also run the end-to-end browser test.
+- CI runs five jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), backend-postgres (the same tests and migrations on Postgres 18), frontend (typecheck, ESLint, unit tests, build), docker (builds the Render image and starts it against Postgres) and security (gitleaks, pip-audit, npm audit). Pushes to main also run the end-to-end browser test.
+- Hosting: [docs/hosting.md](docs/hosting.md) puts AgentDesk on Render and Vercel, [docs/launch-checklist.md](docs/launch-checklist.md) lists what to check before inviting people, and [docs/user-guide.md](docs/user-guide.md) is for everyone using it.
