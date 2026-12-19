@@ -20,6 +20,7 @@ from app.routes import (
     auth,
     backups,
     directory,
+    discord,
     flows,
     health,
     keys,
@@ -60,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.streams = StreamHub()  # AD-91
     app.state.flow_transport = None  # AD-30: tests swap in a fake n8n
     app.state.slack_transport = None  # AD-57: tests swap in a fake Slack
+    app.state.discord_transport = None  # AD-156: tests swap in a fake Discord
     app.state.slack_seen = SeenEvents()  # AD-58: an event Slack sends twice is handled once
     security_net.install(app, settings.cors_origins, settings.public_url)
     errors.install(app)
@@ -87,6 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(workflow_runs.router)
     app.include_router(workflows.router)
     app.include_router(slack.router)
+    app.include_router(discord.router)
     return app
 
 

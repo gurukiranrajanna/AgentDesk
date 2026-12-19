@@ -96,6 +96,15 @@ export const api = {
     setNotify: (channelId: string | null) =>
       put<T.SlackNotify>("/api/slack/notify-channel", { channel_id: channelId }),
   },
+  discord: {
+    status: () => get<T.DiscordStatus>("/api/discord"),
+    servers: () => get<T.DiscordServer[]>("/api/discord/servers"),
+    connect: (guildId: string) => put<T.DiscordStatus>("/api/discord/server", { guild_id: guildId }),
+    disconnect: () => del("/api/discord"),
+    channels: () => get<T.DiscordChannel[]>("/api/discord/channels"),
+    link: (pid: number, channelId: string | null) =>
+      put<T.DiscordLink | null>(`${p(pid)}/discord-channel`, { channel_id: channelId }),
+  },
   workspace: {
     current: () => get<T.CurrentWorkspace>("/api/workspace"),
     rename: (name: string) => patch<T.CurrentWorkspace>("/api/workspace", { name }),

@@ -642,3 +642,41 @@ class SlackThread(Base):
     channel_id: Mapped[str] = mapped_column(String(32))
     thread_ts: Mapped[str] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+DISCORD_INSTALL_STATUSES = ("active", "broken")
+
+
+class DiscordInstall(Base):
+    """The Discord server connected to an AgentDesk workspace (AD-156).
+
+    The bot itself is the server's (AGENTDESK_DISCORD_ settings); this is which Discord server it answers for
+    this workspace. One Discord server per AgentDesk workspace, so a command there has one place to go.
+    """
+
+    __tablename__ = "discord_installs"
+    __table_args__ = (CheckConstraint(_in("status", DISCORD_INSTALL_STATUSES), name="status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), unique=True)
+    guild_id: Mapped[str] = mapped_column(String(32), unique=True)
+    guild_name: Mapped[str] = mapped_column(String(120), default="")
+    # broken means Discord refused the bot (its token was reset, or it was removed from the server).
+    status: Mapped[str] = mapped_column(String(10), default="active")
+    error: Mapped[str] = mapped_column(Text, default="")
+    installed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class DiscordChannel(Base):
+    """A Discord channel linked to a project (AD-156): /agentdesk there goes to that project's agents."""
+
+    __tablename__ = "discord_channels"
+    __table_args__ = (UniqueConstraint("install_id", "channel_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    install_id: Mapped[int] = mapped_column(ForeignKey("discord_installs.id", ondelete="CASCADE"), index=True)
+    channel_id: Mapped[str] = mapped_column(String(32))
+    channel_name: Mapped[str] = mapped_column(String(120), default="")
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), unique=True)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)

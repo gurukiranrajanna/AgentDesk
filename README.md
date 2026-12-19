@@ -4,24 +4,32 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-133-v2-tests`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-156-discord-connection`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-133: V2 acceptance tests for users, workspaces and Slack**
+**AD-156: Discord bot connection (in place of WhatsApp)**
 
-Before: each V2 ticket had its own detailed tests, but nothing checked the ticket's two promises from start to finish: two people never see each other's data, and a Slack @ message gets the same reply as the web.
+Before: the Connections page had a WhatsApp placeholder, and there was no way to reach your agents from a free chat app other than Slack.
 
-After: one acceptance file walks through both promises through the real API, and fails if any covered ticket loses its own tests.
+After: an owner or admin can connect a Discord server to the workspace and link its text channels to projects. Discord's calls to AgentDesk are checked against the app's public key, so nobody else can send them.
 
-- **Two people:** Alice and Bob sign up separately. Neither can list, open, read the messages of, or post into the other's project, and Bob's summon log shows nothing of Alice's.
-- **An invited member:** Carol can't see Alice's workspace until she accepts an invite. As a member she can open its projects but can't change roles or invite anyone. Once removed, she loses access. An invite only works for its own address, and once used it can't be revoked.
-- **Slack:** the same @ question asked on the web and in the linked Slack channel gets the same agent and the same reply, posted back in the Slack thread.
-- **Coverage map:** AD-36 to AD-44, AD-57 to AD-61, AD-116 and AD-118 each point to their own test file, and the test fails if a file goes missing or stops naming its ticket.
-- **WhatsApp (AD-62, AD-63):** skipped until a provider is chosen. Once WhatsApp code exists, the map requires its tests too.
-- **Tests:** `backend/tests/acceptance/test_ad133_v2_users_workspaces_slack.py`, on SQLite and Postgres.
+- **Connect:** on Settings > Connections, press "Add the AgentDesk bot to your Discord server" (Discord's own page opens), then pick that server and press Connect Discord. AgentDesk adds the `/agentdesk` command to that server only, so it shows up right away.
+- **One server, one workspace:** a Discord server already connected to another AgentDesk workspace can't be picked.
+- **Channels:** link a text channel to a project. On this branch, `/agentdesk` in a channel says which project it talks to, or why it doesn't yet. Sending messages to agents comes in AD-157.
+- **Broken connection:** if Discord stops accepting the bot (its token was reset, or it was removed from the server), the card says so. Picking the server again fixes it. Disconnecting takes the command off the server.
+- **Why a slash command:** a bot can only read ordinary messages through a live connection and a special Discord permission. A slash command needs neither, and Discord sends it over https like Slack's events.
+- **Cost:** Discord bots are free.
+- **Tests:** `backend/tests/test_discord_connection.py` (signatures, connecting, channels, broken and disconnected states) and the Discord tests in `frontend/src/pages/ConnectionsPage.test.tsx`. The security check now guards 27 controls.
+
+Set up Discord (whoever runs AgentDesk, once):
+
+1. Set `AGENTDESK_PUBLIC_URL` to an https address Discord can reach (a domain, or a tunnel such as ngrok or Cloudflare Tunnel).
+2. At discord.com/developers/applications, make an application. On General Information, copy the Application ID and the Public Key into `AGENTDESK_DISCORD_APPLICATION_ID` and `AGENTDESK_DISCORD_PUBLIC_KEY`, and set Interactions Endpoint URL to `https://YOUR-ADDRESS/api/discord/interactions`.
+3. On the Bot page, reset the token and copy it into `AGENTDESK_DISCORD_BOT_TOKEN`. Keep it out of git.
+4. Restart AgentDesk, then connect the server from Settings > Connections.
 
 ## Built so far
 
@@ -179,6 +187,7 @@ V2, sprint 6 (Mobile and launch):
 3. AD-149: on Postgres, backups are pg_dump files in an S3-compatible bucket, with a restore command.
 4. AD-66: a load test for the chat router, fixes for what broke under load, and a security checklist.
 5. AD-133: acceptance tests for V2 users, workspaces and Slack (WhatsApp waits on the provider choice).
+6. AD-156: connect a Discord server and link its channels to projects (in place of WhatsApp).
 
 ## Run it
 
@@ -208,7 +217,7 @@ The copy builds the Postgres database from the migrations, refuses one that alre
 
 ### Settings
 
-Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`, `AGENTDESK_SIGNUP`.
+Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`, `AGENTDESK_SIGNUP`, `AGENTDESK_PUBLIC_URL`, the `AGENTDESK_SLACK_` settings and the `AGENTDESK_DISCORD_` settings.
 
 Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
 

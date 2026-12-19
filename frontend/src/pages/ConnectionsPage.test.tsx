@@ -4,7 +4,7 @@ import { vi } from "vitest";
 import { fakeApi } from "@/test/fakeApi";
 import { renderApp } from "@/test/render";
 import { signedIn } from "@/test/session";
-import type { SlackStatus } from "@/lib/types";
+import type { DiscordStatus, SlackStatus } from "@/lib/types";
 
 function slack(over: Partial<SlackStatus> = {}): SlackStatus {
   return {
@@ -104,7 +104,11 @@ describe("Connections page (AD-57)", () => {
   });
 
   it("tells members who can connect, and an unset server what's missing", async () => {
-    fakeApi({ ...signedIn, "GET /api/slack": slack({ can_manage: false }) });
+    fakeApi({
+      ...signedIn,
+      "GET /api/slack": slack({ can_manage: false }),
+      "GET /api/discord": discord({ can_manage: false }),
+    });
     const { unmount } = renderApp("/settings/connections?slack=cancelled");
     expect(
       await (
@@ -295,7 +299,7 @@ describe("Slack notifications channel (AD-61)", () => {
 });
 
 describe("Connections settings (AD-114)", () => {
-  it("shows Slack as active with its notify channel, and WhatsApp as not available yet", async () => {
+  it("shows Slack as active with its notify channel, and a Discord card", async () => {
     fakeApi({
       ...signedIn,
       "GET /api/slack": slack({
@@ -324,8 +328,10 @@ describe("Connections settings (AD-114)", () => {
     });
     await vi.waitFor(() => expect(select).toHaveValue("C0ALERTS"));
     await userEvent.selectOptions(select, "C0OPS");
-    const whatsapp = within(screen.getByRole("region", { name: "WhatsApp" }));
-    expect(whatsapp.getByText("Not available yet")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Discord" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "WhatsApp" }),
+    ).not.toBeInTheDocument();
   });
 
   it("sums up the connections on the settings page", async () => {
@@ -344,12 +350,164 @@ describe("Connections settings (AD-114)", () => {
         notify_channel_id: "C0ALERTS",
         notify_channel_name: "alerts",
       }),
+      "GET /api/discord": discord({
+        connected: true,
+        status: "active",
+        guild_name: "Acme HQ",
+      }),
     });
     renderApp("/settings");
     expect(
       await screen.findByText(
         "Slack: connected to Acme, notifications in #alerts.",
       ),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("Discord: connected to Acme HQ."),
+    ).toBeInTheDocument();
+  });
+});
+
+function discord(over: Partial<DiscordStatus> = {}): DiscordStatus {
+  return {
+    configured: true,
+    connected: false,
+    status: null,
+    guild_id: "",
+    guild_name: "",
+    error: "",
+    connected_at: null,
+    invite_url:
+      "https://discord.com/oauth2/authorize?client_id=11&scope=bot+applications.commands",
+    can_manage: true,
+    ...over,
+  };
+}
+
+const discordRegion = async () =>
+  within(await screen.findByRole("region", { name: "Discord" }));
+
+describe("Discord connection (AD-156)", () => {
+  it("lets an owner add the bot, then pick the server it was added to", async () => {
+    let status = discord();
+    const api = fakeApi({
+      ...signedIn,
+      "GET /api/slack": slack(),
+      "GET /api/discord": () => status,
+      "GET /api/discord/servers": [
+        { id: "22", name: "Acme HQ", taken: false },
+        { id: "23", name: "Someone else's", taken: true },
+      ],
+      "PUT /api/discord/server": (body: { guild_id: string }) => {
+        status = discord({
+          connected: true,
+          status: "active",
+          guild_id: body.guild_id,
+          guild_name: "Acme HQ",
+        });
+        return status;
+      },
+      "GET /api/projects": [{ id: 1, name: "Website" }],
+      "GET /api/discord/channels": [
+        { id: "33", name: "general", project_id: null },
+      ],
+      "PUT /api/projects/1/discord-channel": {
+        project_id: 1,
+        channel_id: "33",
+        channel_name: "general",
+      },
+    });
+    renderApp("/settings/connections");
+    const card = await discordRegion();
+    expect(await card.findByText("Not connected")).toBeInTheDocument();
+    expect(
+      card.getByRole("link", {
+        name: "Add the AgentDesk bot to your Discord server",
+      }),
+    ).toHaveAttribute(
+      "href",
+      expect.stringContaining("discord.com/oauth2/authorize"),
+    );
+    const server = card.getByRole("combobox", { name: "Discord server" });
+    await vi.waitFor(() =>
+      expect(within(server).getAllByRole("option")).toHaveLength(2),
+    );
+    expect(
+      within(server).queryByText("Someone else's"),
+    ).not.toBeInTheDocument();
+    await userEvent.selectOptions(server, "22");
+    await userEvent.click(
+      card.getByRole("button", { name: "Connect Discord" }),
+    );
+    expect(await card.findByText("Active")).toBeInTheDocument();
+    expect(
+      api.calls.find(
+        (c) => c.method === "PUT" && c.path === "/api/discord/server",
+      )?.body,
+    ).toEqual({
+      guild_id: "22",
+    });
+
+    await userEvent.selectOptions(
+      await card.findByRole("combobox", {
+        name: "Discord channel for Website",
+      }),
+      "33",
+    );
+    await vi.waitFor(() =>
+      expect(
+        api.calls.some(
+          (c) =>
+            c.method === "PUT" && c.path === "/api/projects/1/discord-channel",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("tells a member to ask an owner, and explains when the server has no bot set up", async () => {
+    fakeApi({
+      ...signedIn,
+      "GET /api/slack": slack(),
+      "GET /api/discord": discord({ can_manage: false }),
+    });
+    renderApp("/settings/connections");
+    expect(
+      await (
+        await discordRegion()
+      ).findByText("Ask an owner or admin to connect Discord."),
+    ).toBeInTheDocument();
+  });
+
+  it("says what to set when Discord isn't set up on the server", async () => {
+    fakeApi({
+      ...signedIn,
+      "GET /api/slack": slack(),
+      "GET /api/discord": discord({ configured: false, invite_url: "" }),
+    });
+    renderApp("/settings/connections");
+    expect(
+      await (await discordRegion()).findByText(/AGENTDESK_DISCORD_ settings/),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a broken connection and how to fix it", async () => {
+    fakeApi({
+      ...signedIn,
+      "GET /api/slack": slack(),
+      "GET /api/discord": discord({
+        connected: true,
+        status: "broken",
+        guild_name: "Acme HQ",
+        error: "Discord answered 401 (0)",
+      }),
+      "GET /api/discord/servers": [],
+    });
+    renderApp("/settings/connections");
+    const card = await discordRegion();
+    expect(await card.findByText("Needs reconnecting")).toBeInTheDocument();
+    expect(card.getByRole("alert")).toHaveTextContent("Discord answered 401");
+    expect(
+      card.getByRole("button", { name: "Disconnect" }),
     ).toBeInTheDocument();
   });
 });

@@ -3,6 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import type {
+  DiscordChannel,
+  DiscordLink,
+  DiscordStatus,
   Project,
   SlackChannel,
   SlackLink,
@@ -15,6 +18,8 @@ import { Select } from "@/components/ui/input";
 
 export const slackKey = ["slack"];
 const channelsKey = ["slack", "channels"];
+export const discordKey = ["discord"];
+const discordChannelsKey = ["discord", "channels"];
 
 /** What Slack's redirect back to this page means, keyed by its ?slack= value (AD-57). */
 const RESULTS: Record<string, { ok: boolean; text: string }> = {
@@ -39,7 +44,7 @@ const RESULTS: Record<string, { ok: boolean; text: string }> = {
   not_configured: { ok: false, text: "Slack isn't set up on this server yet." },
 };
 
-/** Settings > Connections: chat apps connected to this workspace (AD-57, AD-114). */
+/** Settings > Connections: chat apps connected to this workspace (AD-57, AD-114, AD-156). */
 export function ConnectionsPage() {
   const [params] = useSearchParams();
   const result = RESULTS[params.get("slack") ?? ""];
@@ -70,7 +75,7 @@ export function ConnectionsPage() {
         </p>
       )}
       <SlackCard />
-      <WhatsAppCard />
+      <DiscordCard />
     </div>
   );
 }
@@ -94,26 +99,6 @@ function SlackCard() {
             <NotifyChannel status={slack.data} />
           </>
         )}
-      </Card>
-    </section>
-  );
-}
-
-/** AD-114: WhatsApp's place on the page. It connects here once AD-62 is built. */
-function WhatsAppCard() {
-  return (
-    <section aria-labelledby="whatsapp-heading">
-      <Card className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="whatsapp-heading" className="font-semibold">
-            WhatsApp
-          </h2>
-          <Badge>Not available yet</Badge>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Talking to your agents from WhatsApp is coming. You'll connect it
-          here, like Slack.
-        </p>
       </Card>
     </section>
   );
@@ -360,6 +345,274 @@ function ChannelRow({
             #{joined.channel_name} is private, so type /invite @AgentDesk there
             in Slack.
           </p>
+        )}
+        <ErrorNote error={link.error} />
+      </td>
+    </tr>
+  );
+}
+
+/** AD-156: Discord, in place of WhatsApp. Add the bot with Discord's own page, then pick the server here. */
+function DiscordCard() {
+  const discord = useQuery({
+    queryKey: discordKey,
+    queryFn: api.discord.status,
+  });
+  const d = discord.data;
+  return (
+    <section aria-labelledby="discord-heading">
+      <Card className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="discord-heading" className="font-semibold">
+            Discord
+          </h2>
+          {d && <DiscordBadge status={d} />}
+        </div>
+        <ErrorNote error={discord.error} />
+        {d && <DiscordBody status={d} />}
+        {d?.connected && d.status === "active" && (
+          <DiscordChannels canManage={d.can_manage} />
+        )}
+      </Card>
+    </section>
+  );
+}
+
+function DiscordBadge({ status }: { status: DiscordStatus }) {
+  if (!status.connected) return <Badge>Not connected</Badge>;
+  if (status.status === "broken")
+    return (
+      <Badge className="bg-destructive/10 text-destructive">
+        Needs reconnecting
+      </Badge>
+    );
+  return <Badge className="bg-success/10 text-success">Active</Badge>;
+}
+
+function DiscordBody({ status }: { status: DiscordStatus }) {
+  const client = useQueryClient();
+  const disconnect = useMutation({
+    mutationFn: api.discord.disconnect,
+    onSuccess: () => client.invalidateQueries({ queryKey: discordKey }),
+  });
+
+  if (!status.configured && !status.connected) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Discord isn't set up on this server yet. Whoever runs AgentDesk sets
+        AGENTDESK_PUBLIC_URL and the AGENTDESK_DISCORD_ settings, then restarts
+        it. The README says how.
+      </p>
+    );
+  }
+  if (!status.connected || status.status === "broken") {
+    return (
+      <div className="space-y-2">
+        {status.status === "broken" ? (
+          <p
+            role="alert"
+            className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          >
+            Discord stopped accepting AgentDesk (
+            {status.error || "the bot was removed"}). Add the bot again if it
+            was removed, then pick the server.
+          </p>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Connect a Discord server, then use /agentdesk in a channel to talk
+            to your agents there.
+          </p>
+        )}
+        {status.can_manage ? (
+          <DiscordConnect status={status} />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Ask an owner or admin to connect Discord.
+          </p>
+        )}
+        {status.connected && status.can_manage && (
+          <Button
+            variant="outline"
+            onClick={() => disconnect.mutate()}
+            disabled={disconnect.isPending}
+          >
+            Disconnect
+          </Button>
+        )}
+        <ErrorNote error={disconnect.error} />
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <p className="text-sm">
+        Connected to{" "}
+        <span className="font-medium">{status.guild_name || "Discord"}</span>
+        {status.connected_at && (
+          <> since {new Date(status.connected_at).toLocaleDateString()}</>
+        )}
+        .
+      </p>
+      {status.can_manage && (
+        <Button
+          variant="outline"
+          onClick={() => disconnect.mutate()}
+          disabled={disconnect.isPending}
+        >
+          Disconnect
+        </Button>
+      )}
+      <ErrorNote error={disconnect.error} />
+    </div>
+  );
+}
+
+/** Step 1 adds the bot on Discord's own page. Step 2 picks the server it was added to. */
+function DiscordConnect({ status }: { status: DiscordStatus }) {
+  const client = useQueryClient();
+  const servers = useQuery({
+    queryKey: ["discord", "servers"],
+    queryFn: api.discord.servers,
+  });
+  const [picked, setPicked] = useState("");
+  const connect = useMutation({
+    mutationFn: (guildId: string) => api.discord.connect(guildId),
+    onSuccess: () => client.invalidateQueries({ queryKey: discordKey }),
+  });
+  const free = (servers.data ?? []).filter((s) => !s.taken);
+  return (
+    <ol className="list-decimal space-y-2 pl-5 text-sm">
+      <li>
+        <a
+          href={status.invite_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-primary hover:underline"
+        >
+          Add the AgentDesk bot to your Discord server
+        </a>
+        . Discord opens in a new tab.
+      </li>
+      <li className="space-y-2">
+        <span>Pick the server you added it to.</span>
+        <div className="flex gap-2">
+          <Select
+            aria-label="Discord server"
+            value={picked}
+            onChange={(e) => setPicked(e.target.value)}
+            disabled={!servers.data}
+          >
+            <option value="">
+              {free.length ? "Pick a server" : "No server yet"}
+            </option>
+            {free.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </Select>
+          <Button
+            onClick={() => connect.mutate(picked)}
+            disabled={!picked || connect.isPending}
+          >
+            Connect Discord
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => servers.refetch()}
+            disabled={servers.isFetching}
+          >
+            Refresh
+          </Button>
+        </div>
+        <ErrorNote error={servers.error ?? connect.error} />
+      </li>
+    </ol>
+  );
+}
+
+/** Which Discord channel talks to which project (AD-156). /agentdesk there goes to that project. */
+function DiscordChannels({ canManage }: { canManage: boolean }) {
+  const projects = useQuery({
+    queryKey: ["projects"],
+    queryFn: api.projects.list,
+  });
+  const channels = useQuery({
+    queryKey: discordChannelsKey,
+    queryFn: api.discord.channels,
+  });
+  return (
+    <div className="space-y-2 border-t border-border pt-3">
+      <h3 className="text-sm font-semibold">Channels</h3>
+      <p className="text-sm text-muted-foreground">
+        Link a channel to a project. Then type /agentdesk ask there, with a
+        message like @ceo what's next?
+      </p>
+      <ErrorNote error={projects.error ?? channels.error} />
+      {projects.data && channels.data && (
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-muted-foreground">
+              <th className="py-1 font-medium">Project</th>
+              <th className="py-1 font-medium">Discord channel</th>
+            </tr>
+          </thead>
+          <tbody>
+            {projects.data.map((project) => (
+              <DiscordChannelRow
+                key={project.id}
+                project={project}
+                channels={channels.data}
+                canManage={canManage}
+              />
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+function DiscordChannelRow({
+  project,
+  channels,
+  canManage,
+}: {
+  project: Project;
+  channels: DiscordChannel[];
+  canManage: boolean;
+}) {
+  const client = useQueryClient();
+  const current = channels.find((c) => c.project_id === project.id);
+  const link = useMutation({
+    mutationFn: (channelId: string | null): Promise<DiscordLink | null> =>
+      api.discord.link(project.id, channelId),
+    onSuccess: () => client.invalidateQueries({ queryKey: discordChannelsKey }),
+  });
+  return (
+    <tr className="border-t border-border align-top">
+      <td className="py-2 pr-3">{project.name}</td>
+      <td className="space-y-1 py-2">
+        {canManage ? (
+          <Select
+            aria-label={`Discord channel for ${project.name}`}
+            value={current?.id ?? ""}
+            disabled={link.isPending}
+            onChange={(e) => link.mutate(e.target.value || null)}
+          >
+            <option value="">Not linked</option>
+            {channels.map((c) => (
+              <option
+                key={c.id}
+                value={c.id}
+                disabled={c.project_id !== null && c.project_id !== project.id}
+              >
+                #{c.name}
+              </option>
+            ))}
+          </Select>
+        ) : (
+          <span>{current ? `#${current.name}` : "Not linked"}</span>
         )}
         <ErrorNote error={link.error} />
       </td>

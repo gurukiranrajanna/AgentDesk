@@ -87,6 +87,11 @@ class Settings(BaseSettings):
     slack_signing_secret: SecretStr | None = None
     # AD-61: how often new approvals and finished workflow runs are posted to Slack. 0 turns the loop off.
     slack_notify_seconds: float = 3.0
+    # AD-156: a Discord bot, from the Discord developer portal (General Information and Bot pages). Discord calls
+    # the interactions endpoint at public_url, so public_url is needed too. The bot token never leaves the server.
+    discord_application_id: str = ""
+    discord_public_key: str = ""
+    discord_bot_token: SecretStr | None = None
 
 
 def check_required_secrets(settings: Settings) -> None:
@@ -125,6 +130,14 @@ def slack_configured(settings: Settings) -> bool:
     return bool(
         settings.public_url.strip() and settings.slack_client_id.strip()
         and _value(settings.slack_client_secret) and _value(settings.slack_signing_secret)
+    )
+
+
+def discord_configured(settings: Settings) -> bool:
+    """AD-156: Discord can be connected only once the server has the bot's details and a public address."""
+    return bool(
+        settings.public_url.strip() and settings.discord_application_id.strip()
+        and settings.discord_public_key.strip() and _value(settings.discord_bot_token)
     )
 
 
