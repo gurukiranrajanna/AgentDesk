@@ -4,35 +4,33 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-157-discord-routing`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-147-render-backend`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-157: Discord messages go to the same router as the web chat**
+**AD-147: deploy the backend to Render**
 
-Before: Discord could be connected (AD-156), but `/agentdesk` only said which project a channel talked to.
+Before: AgentDesk ran only on a laptop, listening on 127.0.0.1.
 
-After: `/agentdesk ask` in a linked channel sends the message to that project's agents, and their replies come back in Discord. An @cto question gets the same agent and the same reply as on the web.
+After: the backend can run on Render as an always-on Docker service with its own Postgres database. Render deploys `main` only after its CI checks pass. The laptop install is unchanged: `python -m app` still listens on 127.0.0.1 only.
 
-- **Ask:** type `/agentdesk ask message:@cto which database should we use?` Discord shows "AgentDesk is thinking…" and the agent's reply replaces it. A handoff to another agent arrives as its own message, and a long reply is split to fit Discord's 2,000-character limit.
-- **Link your account once:** Discord doesn't tell bots anyone's email, so each member presses "Link my Discord account" under Settings > Connections and types `/agentdesk link code:XXXX-XXXX` in Discord. The code works once and only for ten minutes. After that, their messages come in as theirs, with their role and the project's summon rules.
-- **Removed members:** someone taken out of the workspace can't send messages from Discord any more, even with a linked account.
-- **After 15 minutes:** Discord's reply window lasts 15 minutes. A slower answer is posted in the channel by the bot instead.
-- **No surprise pings:** replies never ping @everyone, roles or people.
-- **Approvals:** an approval request shows in Discord with a note to approve or reject it in AgentDesk. Buttons in Discord aren't part of this ticket.
-- **Stored safely:** the interaction's token, which can post replies for 15 minutes, is stored encrypted. Link codes are stored only as hashes.
-- **Tests:** `backend/tests/test_discord_routing.py`, the Discord account tests in `frontend/src/pages/ConnectionsPage.test.tsx`, and AD-156/AD-157 in the V2 coverage map. The security check now guards 29 controls.
+- **Render setup file:** `render.yaml` describes the web service and the database, in Render's Singapore region. Secrets are typed into Render when the setup is created and never live in the repo.
+- **Cost:** on Render's pricing page (checked Dec 19, 2026), the web service plan is $7 a month and the database plan $6 a month, plus $0.30 per GB of database storage. Render's free plan isn't used, because it sleeps after 15 minutes and its free database is deleted after 30 days.
+- **Docker image:** `backend/Dockerfile` installs the app and the PostgreSQL 18 backup tools, and runs as a non-root user. Render migrates the database (`alembic upgrade head`) before each deploy.
+- **Safe start:** `python -m app.hosted` refuses to start unless the server is hosted, has an https public address, uses Postgres and has a proxy secret.
+- **Only through the frontend:** people open AgentDesk at the Vercel address, and Vercel forwards `/api` to Render (AD-146). Vercel adds a secret header to each request, so the backend refuses anything that skipped Vercel. Render's health check is the one exception. Sign-in limits count each visitor's own IP, not Vercel's.
+- **Cookies:** every hosted request is https, so cookies are always Secure.
+- **CI:** a new `docker` job builds the image, migrates a fresh Postgres with it, starts it the way Render does and checks that it answers only through the proxy secret.
+- **Tests:** `backend/tests/test_hosted.py`. The security check now guards 31 controls.
 
-Set up Discord (whoever runs AgentDesk, once):
+Deploy the backend (once, by whoever runs AgentDesk):
 
-1. Set `AGENTDESK_PUBLIC_URL` to an https address Discord can reach (a domain, or a tunnel such as ngrok or Cloudflare Tunnel).
-2. At discord.com/developers/applications, make an application. On General Information, copy the Application ID and the Public Key into `AGENTDESK_DISCORD_APPLICATION_ID` and `AGENTDESK_DISCORD_PUBLIC_KEY`, and set Interactions Endpoint URL to `https://YOUR-ADDRESS/api/discord/interactions`.
-3. On the Bot page, reset the token and copy it into `AGENTDESK_DISCORD_BOT_TOKEN`. Keep it out of git.
-4. Restart AgentDesk.
-
-Then connect the server under Settings > Connections, link a channel to a project, link your own account, and use `/agentdesk ask` in that channel.
+1. Make two secrets on your computer, and keep a copy of both: `python -c "import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"`. Run it twice. The first is the master key, which encrypts stored LLM keys and can't be recovered. The second is the proxy secret.
+2. In Render, choose New > Blueprint and pick this repository. Render reads `render.yaml`.
+3. When Render asks, fill in `AGENTDESK_MASTER_KEY`, `AGENTDESK_PROXY_SECRET`, and `AGENTDESK_PUBLIC_URL`, which is the Vercel address people will open, such as `https://agentdesk.vercel.app`.
+4. Render builds the image, migrates the database and starts the service. Its address looks like `https://agentdesk-api.onrender.com`; the frontend's setup (AD-146) needs it.
 
 ## Built so far
 
@@ -192,6 +190,7 @@ V2, sprint 6 (Mobile and launch):
 5. AD-133: acceptance tests for V2 users, workspaces and Slack (WhatsApp was later set aside for Discord).
 6. AD-156: connect a Discord server and link its channels to projects (in place of WhatsApp).
 7. AD-157: /agentdesk ask in Discord reaches the same agents as the web, with replies back in Discord.
+8. AD-147: the backend deploys to Render as an always-on Docker service with Postgres, after CI passes.
 
 ## Run it
 
@@ -221,7 +220,7 @@ The copy builds the Postgres database from the migrations, refuses one that alre
 
 ### Settings
 
-Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`, `AGENTDESK_SIGNUP`, `AGENTDESK_PUBLIC_URL`, the `AGENTDESK_SLACK_` settings and the `AGENTDESK_DISCORD_` settings.
+Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`, `AGENTDESK_SIGNUP`, `AGENTDESK_PUBLIC_URL`, the `AGENTDESK_SLACK_` settings, the `AGENTDESK_DISCORD_` settings, `AGENTDESK_HOSTED`, `AGENTDESK_PROXY_SECRET` and `AGENTDESK_ALLOWED_HOSTS`.
 
 Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
 
