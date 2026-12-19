@@ -50,6 +50,9 @@ class LlmKey(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     provider: Mapped[str] = mapped_column(String(40), default="anthropic")
+    # AD-158: the model this key runs, and for Ollama the server address. NULL means the provider's default.
+    model: Mapped[str | None] = mapped_column(String(120), default=None)
+    base_url: Mapped[str | None] = mapped_column(String(300), default=None)
     encrypted_key: Mapped[str] = mapped_column(Text)
     last4: Mapped[str] = mapped_column(String(4))
     is_default: Mapped[bool] = mapped_column(default=False)

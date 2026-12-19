@@ -4,7 +4,7 @@ AgentDesk gives each project a team of AI agents you talk to with `@`, like `@ct
 
 ## Get in
 
-- **The owner** creates the first account on the first visit, then adds the Anthropic API key under **Settings**. Agents can't reply until a key is there.
+- **The owner** creates the first account on the first visit, then adds an LLM key under **Settings**: Anthropic, OpenAI, Google Gemini or OpenRouter, or a local Ollama server on a laptop install. Agents can't reply until a key is there.
 - **Everyone else** gets an invite link from an owner or admin. Open it, sign up with the email address it was sent to, and you're in that workspace. The link works once, for 7 days.
 
 ## Projects and agents

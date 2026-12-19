@@ -34,7 +34,7 @@ export function ProjectHeader({ project }: { project: Project }) {
             {s.key.status === "set" ? (
               <span className="text-muted-foreground">
                 {" "}
-                · key ending {s.key.last4}
+                · {s.key.last4 ? `key ending ${s.key.last4}` : "Ollama, no key"}
                 {s.key.source === "project" ? " (this project)" : ""}
               </span>
             ) : (

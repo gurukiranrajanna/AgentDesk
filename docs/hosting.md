@@ -56,7 +56,7 @@ From now on, every push to `main` deploys again once its CI checks pass.
 
 Open the public URL. The first visit offers **Create account** for the owner. Create it right away: until an owner exists, anyone who finds the address could create it.
 
-Then add your Anthropic API key under **Settings**, and set a daily spend cap.
+Then add an LLM key under **Settings** (Anthropic, OpenAI, Google Gemini or OpenRouter; Ollama is for laptop installs only), and set a daily spend cap.
 
 ## 6. Invite your team
 

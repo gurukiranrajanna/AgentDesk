@@ -44,6 +44,7 @@ BODIES = {
     ("POST", "/api/projects/{project_id}/workflows"): {"name": "spy"},
     ("PATCH", "/api/workflows/{workflow_id}"): {"description": "Taken"},
     ("POST", "/api/workflows/{workflow_id}/test-run"): {"inputs": {}},
+    ("PATCH", "/api/keys/{key_id}"): {"model": "gpt-6-luna"},
 }
 # Routes whose path value isn't an id from the database.
 NOT_ID_ROUTES = {"/api/invites/{token}"}

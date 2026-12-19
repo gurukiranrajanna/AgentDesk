@@ -338,6 +338,7 @@ describe("Connections settings (AD-114)", () => {
     fakeApi({
       ...signedIn,
       "GET /api/keys": [],
+      "GET /api/keys/providers": [],
       "GET /api/settings": {
         daily_spend_cap_usd: null,
         timezone: "Asia/Kolkata",

@@ -10,6 +10,7 @@ function setup(start: Settings = { daily_spend_cap_usd: 5, timezone: "Asia/Kolka
   const api = fakeApi({
     ...signedIn,
     "GET /api/keys": [],
+    "GET /api/keys/providers": [],
     "GET /api/settings": () => current,
     "PATCH /api/settings": (body: Partial<Settings>) => {
       current = { ...current, ...body };

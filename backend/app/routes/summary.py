@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app import providers
 from app.auth import require_owner
 from app.config import Settings
 from app.deps import get_app_settings, get_db
@@ -24,10 +25,15 @@ def project_summary(project_id: int, db: Session = Depends(get_db), settings: Se
     key = key_for_project(db, project)
     if key is None:
         key_status = KeyStatus(status="missing")
+        model = settings.llm_model
     else:
         key_status = KeyStatus(
-            status="set", last4=key.last4, source="project" if project.llm_key_id is not None else "default"
+            status="set",
+            last4=key.last4,
+            source="project" if project.llm_key_id is not None else "default",
+            provider=key.provider,
         )
+        model = providers.model_for(key.provider, key.model, settings.llm_model)  # AD-158: the key picks the model
     return ProjectSummary(
         project_id=project.id,
         agents=_count(db, select(Agent.id).where(Agent.project_id == project.id)),
@@ -35,6 +41,6 @@ def project_summary(project_id: int, db: Session = Depends(get_db), settings: Se
         approvals_waiting=_count(
             db, select(Approval.id).where(Approval.project_id == project.id, Approval.status == "pending")
         ),
-        model=settings.llm_model if settings.runner == "claude" else "stub",
+        model=model if settings.runner == "claude" else "stub",
         key=key_status,
     )
