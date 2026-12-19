@@ -45,4 +45,7 @@ def install(app: FastAPI) -> None:
             response.headers.setdefault(name, value)
         if served_over_https(request.app.state.settings, request.url.hostname):
             response.headers.setdefault("Strict-Transport-Security", HSTS)
+        if request.url.path.startswith("/api/"):
+            # AD-146: answers are private to whoever asked, so no browser or CDN (Vercel's included) keeps a copy.
+            response.headers.setdefault("Cache-Control", "no-store")
         return response

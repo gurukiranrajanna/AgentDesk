@@ -4,33 +4,32 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-147-render-backend`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-146-vercel-frontend`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-147: deploy the backend to Render**
+**AD-146: deploy the frontend to Vercel**
 
-Before: AgentDesk ran only on a laptop, listening on 127.0.0.1.
+Before: the frontend ran only on a laptop, through Vite's dev server.
 
-After: the backend can run on Render as an always-on Docker service with its own Postgres database. Render deploys `main` only after its CI checks pass. The laptop install is unchanged: `python -m app` still listens on 127.0.0.1 only.
+After: Vercel builds the frontend from `frontend/`, serves it, and forwards every `/api` call to the Render backend (AD-147). To the browser, AgentDesk is one https address, so sign-in cookies and CSRF protection work as they do on a laptop.
 
-- **Render setup file:** `render.yaml` describes the web service and the database, in Render's Singapore region. Secrets are typed into Render when the setup is created and never live in the repo.
-- **Cost:** on Render's pricing page (checked Dec 19, 2026), the web service plan is $7 a month and the database plan $6 a month, plus $0.30 per GB of database storage. Render's free plan isn't used, because it sleeps after 15 minutes and its free database is deleted after 30 days.
-- **Docker image:** `backend/Dockerfile` installs the app and the PostgreSQL 18 backup tools, and runs as a non-root user. Render migrates the database (`alembic upgrade head`) before each deploy.
-- **Safe start:** `python -m app.hosted` refuses to start unless the server is hosted, has an https public address, uses Postgres and has a proxy secret.
-- **Only through the frontend:** people open AgentDesk at the Vercel address, and Vercel forwards `/api` to Render (AD-146). Vercel adds a secret header to each request, so the backend refuses anything that skipped Vercel. Render's health check is the one exception. Sign-in limits count each visitor's own IP, not Vercel's.
-- **Cookies:** every hosted request is https, so cookies are always Secure.
-- **CI:** a new `docker` job builds the image, migrates a fresh Postgres with it, starts it the way Render does and checks that it answers only through the proxy secret.
-- **Tests:** `backend/tests/test_hosted.py`. The security check now guards 31 controls.
+- **Setup file:** `frontend/vercel.json` builds with `npm run build` and serves `dist/`. Any page path goes to the app, so links like `/settings/connections` open directly.
+- **The backend's address is a setting:** Vercel forwards `/api/...` to `AGENTDESK_API_URL`, so moving the backend means changing one setting, not the code.
+- **No secrets in the frontend:** the proxy secret is read by Vercel at request time and added to each forwarded request. It never goes into the JavaScript people download.
+- **Security headers:** pages get the same content security policy and headers as the backend sends, plus HSTS.
+- **No cached answers:** every `/api` answer says `Cache-Control: no-store`, so neither browsers nor Vercel's CDN keep a copy of anyone's data.
+- **Previews:** Vercel builds a preview of each pull request. With the two settings also set for Preview, previews talk to the real backend and its data. Vercel doesn't build pull requests from forks until you approve them.
+- **Tests:** `backend/tests/test_deploy_config.py` checks that `vercel.json`, `render.yaml` and the backend agree: the forwarding rule, the proxy header, the security headers and the Render settings.
 
-Deploy the backend (once, by whoever runs AgentDesk):
+Deploy the frontend (once, after the backend):
 
-1. Make two secrets on your computer, and keep a copy of both: `python -c "import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"`. Run it twice. The first is the master key, which encrypts stored LLM keys and can't be recovered. The second is the proxy secret.
-2. In Render, choose New > Blueprint and pick this repository. Render reads `render.yaml`.
-3. When Render asks, fill in `AGENTDESK_MASTER_KEY`, `AGENTDESK_PROXY_SECRET`, and `AGENTDESK_PUBLIC_URL`, which is the Vercel address people will open, such as `https://agentdesk.vercel.app`.
-4. Render builds the image, migrates the database and starts the service. Its address looks like `https://agentdesk-api.onrender.com`; the frontend's setup (AD-146) needs it.
+1. In Vercel, add a project from this repository and set its Root Directory to `frontend`. Vercel reads `frontend/vercel.json`.
+2. Under Settings > Environment Variables, add `AGENTDESK_API_URL` (the Render address, such as `https://agentdesk-api.onrender.com`, with no slash at the end) and `AGENTDESK_PROXY_SECRET` (the same value as on Render). Tick Production, and Preview if you want previews to work.
+3. Deploy. Vercel builds every push to `main` into production.
+4. If the Vercel address differs from the `AGENTDESK_PUBLIC_URL` you gave Render, change it in Render to match. Slack's and Discord's setup use that same address.
 
 ## Built so far
 
@@ -191,6 +190,7 @@ V2, sprint 6 (Mobile and launch):
 6. AD-156: connect a Discord server and link its channels to projects (in place of WhatsApp).
 7. AD-157: /agentdesk ask in Discord reaches the same agents as the web, with replies back in Discord.
 8. AD-147: the backend deploys to Render as an always-on Docker service with Postgres, after CI passes.
+9. AD-146: the frontend deploys to Vercel and forwards /api to the Render backend with the proxy secret.
 
 ## Run it
 
