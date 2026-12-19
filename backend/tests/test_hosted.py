@@ -29,6 +29,7 @@ def api(settings):
 
 
 def test_the_hosted_server_refuses_to_start_without_its_settings(settings, monkeypatch):
+    settings = settings.model_copy(update={"database_url": "sqlite:///./agentdesk.db"})  # a laptop's settings
     assert len(hosted.problems(settings)) == 4  # not hosted, no https address, no proxy secret, not Postgres
     monkeypatch.setattr(hosted, "get_settings", lambda: settings)
     monkeypatch.setattr(hosted.uvicorn, "run", lambda *a, **k: pytest.fail("started anyway"))
