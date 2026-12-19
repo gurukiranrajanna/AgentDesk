@@ -93,6 +93,20 @@ export const api = {
     links: () => get<T.SlackLink[]>("/api/slack/links"),
     link: (pid: number, channelId: string | null) =>
       put<T.SlackLink | null>(`${p(pid)}/slack-channel`, { channel_id: channelId }),
+    setNotify: (channelId: string | null) =>
+      put<T.SlackNotify>("/api/slack/notify-channel", { channel_id: channelId }),
+  },
+  discord: {
+    status: () => get<T.DiscordStatus>("/api/discord"),
+    servers: () => get<T.DiscordServer[]>("/api/discord/servers"),
+    connect: (guildId: string) => put<T.DiscordStatus>("/api/discord/server", { guild_id: guildId }),
+    disconnect: () => del("/api/discord"),
+    channels: () => get<T.DiscordChannel[]>("/api/discord/channels"),
+    link: (pid: number, channelId: string | null) =>
+      put<T.DiscordLink | null>(`${p(pid)}/discord-channel`, { channel_id: channelId }),
+    me: () => get<T.DiscordMe>("/api/discord/me"),
+    linkCode: () => post<T.DiscordLinkCode>("/api/discord/link-code"),
+    unlinkMe: () => del("/api/discord/me"),
   },
   workspace: {
     current: () => get<T.CurrentWorkspace>("/api/workspace"),
@@ -144,8 +158,12 @@ export const api = {
   messages: {
     list: (pid: number, before?: number, limit = 50) =>
       get<T.MessagePage>(`${p(pid)}/messages${query({ before, limit })}`),
-    send: (pid: number, content: string, taskId?: number) =>
-      post<T.Message>(`${p(pid)}/messages`, { content, task_id: taskId ?? null }),
+    send: (pid: number, content: string, taskId?: number, slackThreadId?: number) =>
+      post<T.Message>(`${p(pid)}/messages`, {
+        content,
+        task_id: taskId ?? null,
+        ...(slackThreadId ? { slack_thread_id: slackThreadId } : {}),
+      }),
     streamUrl: (pid: number, messageId: number) => `${p(pid)}/messages/${messageId}/stream`,
   },
   runs: {

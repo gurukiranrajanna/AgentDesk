@@ -117,6 +117,12 @@ class Message(Base):
         ForeignKey("slack_threads.id", ondelete="SET NULL", use_alter=True), index=True, default=None
     )
     slack_ts: Mapped[str | None] = mapped_column(String(32), default=None)
+    # AD-157: the /agentdesk command this message came from or answers, and its own Discord message id once
+    # it is in Discord. The command's own message is marked "command", so it is never posted back.
+    discord_request_id: Mapped[int | None] = mapped_column(
+        ForeignKey("discord_requests.id", ondelete="SET NULL", use_alter=True), index=True, default=None
+    )
+    discord_message_id: Mapped[str | None] = mapped_column(String(32), default=None)
 
     agent: Mapped[Agent | None] = relationship()
     runs: Mapped[list["Run"]] = relationship(
@@ -306,6 +312,14 @@ class Approval(Base):
     artifact_id: Mapped[int | None] = mapped_column(ForeignKey("artifacts.id", ondelete="CASCADE"), default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     decided_at: Mapped[datetime | None] = mapped_column(default=None)
+    # AD-59: who decided, and where: "web" or "slack". Older decisions have neither.
+    decided_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
+    decided_via: Mapped[str | None] = mapped_column(String(10), default=None)
+    decided_by: Mapped["User | None"] = relationship(lazy="joined")
+
+    @property
+    def decided_by_email(self) -> str | None:
+        return self.decided_by.email if self.decided_by else None
 
 
 class Flow(Base):
@@ -577,6 +591,29 @@ class SlackInstall(Base):
     error: Mapped[str] = mapped_column(Text, default="")
     installed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    # AD-61: the channel that hears about new approvals and finished workflow runs, and since when.
+    notify_channel_id: Mapped[str | None] = mapped_column(String(32), default=None)
+    notify_channel_name: Mapped[str] = mapped_column(String(120), default="")
+    notify_since: Mapped[datetime | None] = mapped_column(default=None)
+
+
+class SlackPost(Base):
+    """Something AgentDesk posted to the notify channel (AD-61), so each thing is posted once.
+
+    kind is "approval" or "workflow_run"; ref_id is that row's id. ts is Slack's id for the post, used to
+    update an approval's post once it is decided.
+    """
+
+    __tablename__ = "slack_posts"
+    __table_args__ = (UniqueConstraint("install_id", "kind", "ref_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    install_id: Mapped[int] = mapped_column(ForeignKey("slack_installs.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    ref_id: Mapped[int] = mapped_column(Integer)
+    channel_id: Mapped[str] = mapped_column(String(32))
+    ts: Mapped[str] = mapped_column(String(32), default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 class SlackChannel(Base):
@@ -610,4 +647,96 @@ class SlackThread(Base):
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     channel_id: Mapped[str] = mapped_column(String(32))
     thread_ts: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+DISCORD_INSTALL_STATUSES = ("active", "broken")
+
+
+class DiscordInstall(Base):
+    """The Discord server connected to an AgentDesk workspace (AD-156).
+
+    The bot itself is the server's (AGENTDESK_DISCORD_ settings); this is which Discord server it answers for
+    this workspace. One Discord server per AgentDesk workspace, so a command there has one place to go.
+    """
+
+    __tablename__ = "discord_installs"
+    __table_args__ = (CheckConstraint(_in("status", DISCORD_INSTALL_STATUSES), name="status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), unique=True)
+    guild_id: Mapped[str] = mapped_column(String(32), unique=True)
+    guild_name: Mapped[str] = mapped_column(String(120), default="")
+    # broken means Discord refused the bot (its token was reset, or it was removed from the server).
+    status: Mapped[str] = mapped_column(String(10), default="active")
+    error: Mapped[str] = mapped_column(Text, default="")
+    installed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class DiscordChannel(Base):
+    """A Discord channel linked to a project (AD-156): /agentdesk there goes to that project's agents."""
+
+    __tablename__ = "discord_channels"
+    __table_args__ = (UniqueConstraint("install_id", "channel_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    install_id: Mapped[int] = mapped_column(ForeignKey("discord_installs.id", ondelete="CASCADE"), index=True)
+    channel_id: Mapped[str] = mapped_column(String(32))
+    channel_name: Mapped[str] = mapped_column(String(120), default="")
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), unique=True)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class DiscordMember(Base):
+    """A Discord account linked to an AgentDesk member (AD-157).
+
+    Discord doesn't give bots anyone's email, so a member links their account once: AgentDesk shows them a
+    short code and they type /agentdesk link with it in Discord. Their messages then come in as theirs, with
+    their role.
+    """
+
+    __tablename__ = "discord_members"
+    __table_args__ = (
+        UniqueConstraint("install_id", "discord_user_id", name="uq_discord_members_install_id"),
+        UniqueConstraint("install_id", "user_id", name="uq_discord_members_install_user"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    install_id: Mapped[int] = mapped_column(ForeignKey("discord_installs.id", ondelete="CASCADE"), index=True)
+    discord_user_id: Mapped[str] = mapped_column(String(32))
+    discord_username: Mapped[str] = mapped_column(String(120), default="")
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class DiscordLinkCode(Base):
+    """A short-lived code a member types in Discord to link their account (AD-157). Only its hash is kept."""
+
+    __tablename__ = "discord_link_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column()
+
+
+class DiscordRequest(Base):
+    """One use of /agentdesk ask (AD-157): where the replies go back to.
+
+    Discord lets the interaction's own token edit the first answer and add follow-ups for 15 minutes. The
+    token is stored encrypted. After that, replies are posted to the channel by the bot instead.
+    """
+
+    __tablename__ = "discord_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    install_id: Mapped[int] = mapped_column(ForeignKey("discord_installs.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    channel_id: Mapped[str] = mapped_column(String(32))
+    interaction_id: Mapped[str] = mapped_column(String(32), unique=True)
+    encrypted_token: Mapped[str] = mapped_column(Text)
+    question: Mapped[str] = mapped_column(Text, default="")
+    answered: Mapped[bool] = mapped_column(default=False)  # the first answer replaced "thinking..."
     created_at: Mapped[datetime] = mapped_column(default=utcnow)

@@ -13,7 +13,7 @@ import logging
 from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
-from app.models import Agent, Message, SlackInstall, SlackThread, User
+from app.models import Agent, Approval, Message, SlackInstall, SlackThread, User
 from app.slack.client import SlackClient, SlackError
 from app.slack.text import to_slack
 
@@ -21,6 +21,7 @@ log = logging.getLogger(__name__)
 
 THREAD_KEY = "slack_thread"  # session.info: (thread id, project id) while a thread's message is handled
 FAILED = "failed"  # slack_ts of a message Slack wouldn't take, so it isn't tried again and again
+ON_CARD = "card"  # slack_ts of a decision message: the approval card in Slack already shows it (AD-59)
 
 
 def client(state, install: SlackInstall) -> SlackClient:
@@ -76,6 +77,37 @@ def _text(db: Session, message: Message) -> tuple[str, str | None]:
     return body, None
 
 
+APPROVE, REJECT = "approve", "reject"  # action ids of a card's buttons (AD-59)
+
+
+def card_blocks(db: Session, message: Message, text: str) -> list[dict] | None:
+    """An approval card in Slack: the request, and Approve and Reject buttons while it is pending (AD-59)."""
+    approval = db.get(Approval, message.approval_id) if message.approval_id else None
+    if approval is None or message.sender_type != "system":
+        return None
+    return approval_blocks(approval, text)
+
+
+def approval_blocks(approval: Approval, text: str) -> list[dict]:
+    """The request's text, then its buttons while pending, or who decided it and where."""
+    blocks: list[dict] = [{"type": "section", "text": {"type": "mrkdwn", "text": text}}]
+    if approval.status == "pending":
+        value = str(approval.id)
+        blocks.append({"type": "actions", "block_id": f"approval-{approval.id}", "elements": [
+            {"type": "button", "action_id": APPROVE, "style": "primary", "value": value,
+             "text": {"type": "plain_text", "text": "Approve"}},
+            {"type": "button", "action_id": REJECT, "style": "danger", "value": value,
+             "text": {"type": "plain_text", "text": "Reject"}},
+        ]})
+    else:
+        who = approval.decided_by.email.split("@")[0] if approval.decided_by else "someone"
+        where = " in Slack" if approval.decided_via == "slack" else " in AgentDesk" if approval.decided_via else ""
+        blocks.append({"type": "context", "elements": [
+            {"type": "mrkdwn", "text": f"{approval.status.capitalize()} by *{who}*{where}"},
+        ]})
+    return blocks
+
+
 def post_pending(state, db: Session, thread: SlackThread) -> int:
     """Post the thread's messages that aren't in Slack yet, oldest first. Returns how many went."""
     install = db.get(SlackInstall, thread.install_id)
@@ -88,11 +120,18 @@ def post_pending(state, db: Session, thread: SlackThread) -> int:
         return 0
     slack, sent = client(state, install), 0
     for message in pending:
+        if message.sender_type == "user" and message.approval_id is not None:
+            message.slack_ts = ON_CARD  # the card's buttons give way to "Approved by ..." instead
+            db.commit()
+            continue
         text, username = _text(db, message)
         body = {"channel": thread.channel_id, "thread_ts": thread.thread_ts, "text": text,
                 "unfurl_links": False, "unfurl_media": False}
         if username:
             body["username"] = username
+        blocks = card_blocks(db, message, text)
+        if blocks:
+            body["blocks"] = blocks
         try:
             message.slack_ts = str(slack.call("chat.postMessage", json=body)["ts"])
             sent += 1
@@ -113,3 +152,34 @@ def after_dispatch(state, message_id: int) -> None:
         thread = db.get(SlackThread, thread_id) if thread_id else None
         if thread is not None:
             post_pending(state, db, thread)
+
+
+def refresh_card(state, approval_id: int) -> None:
+    """Once an approval is decided, its posts in Slack lose their buttons and say who decided (AD-59, AD-61)."""
+    _refresh_thread_card(state, approval_id)
+    from app.slack.notify import refresh_post  # notify builds on this module
+
+    refresh_post(state, approval_id)
+
+
+def _refresh_thread_card(state, approval_id: int) -> None:
+    with state.db.SessionLocal() as db:
+        card = db.scalar(select(Message).where(
+            Message.approval_id == approval_id, Message.sender_type == "system", Message.slack_thread_id.is_not(None)
+        ).execution_options(unscoped=True).order_by(Message.id))
+        if card is None or not card.slack_ts or card.slack_ts in (FAILED, ON_CARD):
+            return
+        thread = db.get(SlackThread, card.slack_thread_id)
+        install = db.get(SlackInstall, thread.install_id) if thread else None
+        if install is None or install.status != "active":
+            return
+        text, _ = _text(db, card)
+        try:
+            client(state, install).call("chat.update", json={
+                "channel": thread.channel_id, "ts": card.slack_ts, "text": text, "blocks": card_blocks(db, card, text),
+            })
+        except SlackError as exc:
+            if exc.token_dead:
+                mark_broken(db, install, exc)
+            else:
+                log.warning("Slack card for approval %s not updated: %s", approval_id, exc.code)
