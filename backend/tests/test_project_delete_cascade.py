@@ -58,12 +58,18 @@ def test_delete_via_api_leaves_no_orphans_and_keeps_keys(owner_client, app):
         assert s.scalar(select(Run.id)) is None
 
 
+# Logs that name two projects and must still read after one is deleted keep their rows (AD-44).
+KEPT_LOGS = {"summons"}
+
+
 def test_every_project_child_table_cascades(db_url):
     """Any table that points at projects must delete its rows with the project."""
     from app.db import make_engine
 
     insp = inspect(make_engine(db_url))
     for table in insp.get_table_names():
+        if table in KEPT_LOGS:
+            continue
         for fk in insp.get_foreign_keys(table):
             if fk["referred_table"] == "projects":
                 assert fk["options"].get("ondelete") == "CASCADE", table

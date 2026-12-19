@@ -13,7 +13,8 @@ describe("approvals list (AD-28)", () => {
       "GET /api/projects": [project({ id: 1, name: "Shop app" }), project({ id: 2, name: "Blog" })],
       // Out of order on purpose: the page must still put pending first.
       "GET /api/approvals": [
-        approval({ id: 1, project_id: 1, description: "Delete the old branch", status: "rejected", decided_at: "2026-12-12T10:00:00" }),
+        approval({ id: 1, project_id: 1, description: "Delete the old branch", status: "rejected", decided_at: "2026-12-12T10:00:00",
+          decided_by_email: "max@example.com", decided_via: "slack" }),
         approval({ id: 2, project_id: 2, description: "run @flow:create-issue (title: Bug)", status: "pending" }),
         approval({ id: 3, project_id: 1, description: "Approve doc \"Spec\"", status: "approved", artifact_id: 5 }),
         approval({ id: 4, project_id: 1, description: "Send the newsletter", status: "pending" }),
@@ -32,6 +33,7 @@ describe("approvals list (AD-28)", () => {
     expect(within(items[0]).getByRole("button", { name: "Approve" })).toBeInTheDocument();
     expect(within(items[2]).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
     expect(within(items[3]).getByRole("link", { name: "Open the artifact" })).toHaveAttribute("href", "/projects/1/artifacts/5");
+    expect(within(items[2]).getByText(/by max@example\.com in Slack/)).toBeInTheDocument(); // AD-59
   });
 
   it("approves and rejects from the list", async () => {
