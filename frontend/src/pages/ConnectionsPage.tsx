@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import type {
   DiscordChannel,
+  DiscordLinkCode,
   DiscordLink,
   DiscordStatus,
   Project,
@@ -371,7 +372,10 @@ function DiscordCard() {
         <ErrorNote error={discord.error} />
         {d && <DiscordBody status={d} />}
         {d?.connected && d.status === "active" && (
-          <DiscordChannels canManage={d.can_manage} />
+          <>
+            <DiscordAccount />
+            <DiscordChannels canManage={d.can_manage} />
+          </>
         )}
       </Card>
     </section>
@@ -531,6 +535,70 @@ function DiscordConnect({ status }: { status: DiscordStatus }) {
   );
 }
 
+/** AD-157: each member links their own Discord account once, so their messages come in as theirs. */
+function DiscordAccount() {
+  const client = useQueryClient();
+  const me = useQuery({ queryKey: ["discord", "me"], queryFn: api.discord.me });
+  const [code, setCode] = useState<DiscordLinkCode | null>(null);
+  const make = useMutation({
+    mutationFn: api.discord.linkCode,
+    onSuccess: setCode,
+  });
+  const unlink = useMutation({
+    mutationFn: api.discord.unlinkMe,
+    onSuccess: () => {
+      setCode(null);
+      return client.invalidateQueries({ queryKey: ["discord", "me"] });
+    },
+  });
+  return (
+    <div className="space-y-2 border-t border-border pt-3">
+      <h3 className="text-sm font-semibold">Your Discord account</h3>
+      {me.data?.linked ? (
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <span>
+            Linked
+            {me.data.discord_username && <> to {me.data.discord_username}</>}.
+            Your messages in Discord come in as yours.
+          </span>
+          <Button
+            variant="outline"
+            onClick={() => unlink.mutate()}
+            disabled={unlink.isPending}
+          >
+            Unlink
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-2 text-sm">
+          <p className="text-muted-foreground">
+            Discord doesn't share your email with AgentDesk, so link your
+            account once before you talk to agents there.
+          </p>
+          <Button onClick={() => make.mutate()} disabled={make.isPending}>
+            Link my Discord account
+          </Button>
+          {code && (
+            <p role="status">
+              In Discord, type{" "}
+              <code className="rounded bg-muted px-1">
+                /agentdesk link code:{code.code}
+              </code>{" "}
+              before{" "}
+              {new Date(code.expires_at).toLocaleTimeString([], {
+                hour: "numeric",
+                minute: "2-digit",
+              })}
+              . Then refresh this page.
+            </p>
+          )}
+        </div>
+      )}
+      <ErrorNote error={me.error ?? make.error ?? unlink.error} />
+    </div>
+  );
+}
+
 /** Which Discord channel talks to which project (AD-156). /agentdesk there goes to that project. */
 function DiscordChannels({ canManage }: { canManage: boolean }) {
   const projects = useQuery({
@@ -546,7 +614,7 @@ function DiscordChannels({ canManage }: { canManage: boolean }) {
       <h3 className="text-sm font-semibold">Channels</h3>
       <p className="text-sm text-muted-foreground">
         Link a channel to a project. Then type /agentdesk ask there, with a
-        message like @ceo what's next?
+        message like @ceo what's next? The replies come back in Discord.
       </p>
       <ErrorNote error={projects.error ?? channels.error} />
       {projects.data && channels.data && (

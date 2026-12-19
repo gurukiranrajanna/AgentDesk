@@ -9,7 +9,7 @@ the application's key.
 import json
 import logging
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,17 +17,19 @@ from sqlalchemy.orm import Session
 from app.auth import Membership, current_membership, require_owner
 from app.config import Settings, discord_configured
 from app.deps import get_db
-from app.discord import commands, verify
+from app.discord import commands, routing, verify
 from app.discord import interactions as discord_interactions
 from app.discord.client import DiscordClient, DiscordError
 from app.errors import ApiError, conflict
-from app.models import DiscordChannel, DiscordInstall
+from app.models import DiscordChannel, DiscordInstall, DiscordMember
 from app.permissions import can, require
 from app.routes.projects import get_project
 from app.schemas import (
     DiscordChannelChoice,
     DiscordChannelOut,
+    DiscordLinkCodeOut,
     DiscordLinkOut,
+    DiscordMeOut,
     DiscordServerChoice,
     DiscordServerOut,
     DiscordStatus,
@@ -229,8 +231,11 @@ def link_channel(project_id: int, body: DiscordChannelChoice, request: Request, 
 
 
 @router.post("/api/discord/interactions", include_in_schema=False)
-async def discord_interaction(request: Request):
-    """Discord's interactions endpoint: each use of /agentdesk, and Discord checking the address (AD-156)."""
+async def discord_interaction(request: Request, background: BackgroundTasks):
+    """Discord's interactions endpoint: each use of /agentdesk, and Discord checking the address (AD-156).
+
+    Answered at once; the agents' work happens after (AD-157), because Discord waits only three seconds.
+    """
     settings = _settings(request)
     if not discord_configured(settings):
         raise ApiError(404, "not_found", "Discord isn't set up on this server.")
@@ -244,4 +249,37 @@ async def discord_interaction(request: Request):
         payload = json.loads(body)
     except ValueError:
         raise ApiError(400, "bad_request", "Discord sent something that isn't JSON.") from None
-    return JSONResponse(discord_interactions.handle(request.app.state, payload))
+    response, later = discord_interactions.handle(request.app.state, payload)
+    if later is not None:
+        background.add_task(later)
+    return JSONResponse(response)
+
+
+# AD-157: each member links their own Discord account, since Discord doesn't give bots anyone's email.
+
+
+@router.get("/api/discord/me", response_model=DiscordMeOut)
+def my_link(db: Session = Depends(get_db), m: Membership = Depends(current_membership)):
+    install = current_install(db)
+    linked = None if install is None else db.scalar(select(DiscordMember).where(
+        DiscordMember.install_id == install.id, DiscordMember.user_id == m.user.id))
+    return DiscordMeOut(linked=linked is not None, discord_username=linked.discord_username if linked else "")
+
+
+@router.post("/api/discord/link-code", response_model=DiscordLinkCodeOut)
+def make_link_code(db: Session = Depends(get_db), m: Membership = Depends(current_membership)):
+    """A code to type as /agentdesk link in the connected Discord server. It works once, for ten minutes."""
+    _active_install(db)
+    code, expires = routing.new_code(db, m.workspace_id, m.user.id)
+    return DiscordLinkCodeOut(code=code, expires_at=expires)
+
+
+@router.delete("/api/discord/me", status_code=204)
+def unlink_me(db: Session = Depends(get_db), m: Membership = Depends(current_membership)):
+    install = current_install(db)
+    if install is not None:
+        for row in db.scalars(select(DiscordMember).where(
+            DiscordMember.install_id == install.id, DiscordMember.user_id == m.user.id)):
+            db.delete(row)
+        db.commit()
+    return Response(status_code=204)

@@ -1,9 +1,11 @@
-"""What AgentDesk answers when someone uses /agentdesk in Discord (AD-156).
+"""What AgentDesk answers when someone uses /agentdesk in Discord (AD-156, AD-157).
 
-Discord waits three seconds for the answer. Here every answer is quick: where the channel talks to, or
-why it doesn't yet. Notes go only to the person who used the command (an ephemeral message), so a channel
-isn't filled with setup messages.
+Discord waits three seconds for the answer, so every answer here is quick: a note, or "thinking..." while the
+agents work after it (AD-157). Notes go only to the person who used the command (an ephemeral message), so a
+channel isn't filled with setup messages.
 """
+from collections.abc import Callable
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -39,19 +41,25 @@ def linked_channel(db: Session, install: DiscordInstall, channel_id: str) -> Dis
     ).execution_options(unscoped=True))
 
 
-def handle(state, payload: dict) -> dict:
-    """The response to one interaction from Discord."""
+def handle(state, payload: dict) -> tuple[dict, Callable[[], None] | None]:
+    """The response to one interaction from Discord, and the work to do after answering, if any."""
     if payload.get("type") == PING:  # Discord checking the endpoint when it's saved in the developer portal
-        return {"type": PONG}
+        return {"type": PONG}, None
     if payload.get("type") != COMMAND:
-        return note("AgentDesk only answers the /agentdesk command.")
+        return note("AgentDesk only answers the /agentdesk command."), None
+    from app.discord import routing  # routing builds on this module
+
+    sub = next(iter((payload.get("data") or {}).get("options") or []), {}).get("name")
     with state.db.SessionLocal() as db:
         install = install_for_guild(db, str(payload.get("guild_id") or ""))
         if install is None or install.status != "active":
-            return note(NOT_CONNECTED)
+            return note(NOT_CONNECTED), None
+        if sub == "link":  # works in any channel: it's about the person, not the project
+            return routing.link(db, install, payload), None
         link = linked_channel(db, install, str(payload.get("channel_id") or ""))
         if link is None:
-            return note(NOT_LINKED)
+            return note(NOT_LINKED), None
+        if sub == "ask":
+            return routing.ask(state, db, install, link, payload)
         project = db.get(Project, link.project_id, execution_options={"unscoped": True})
-        name = project.name if project else "a project"
-        return note(f"This channel talks to {name} in AgentDesk.")
+        return note(f"This channel talks to {project.name if project else 'a project'} in AgentDesk."), None

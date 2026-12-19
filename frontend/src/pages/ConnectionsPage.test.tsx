@@ -511,3 +511,62 @@ describe("Discord connection (AD-156)", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("Discord account link (AD-157)", () => {
+  const connected = () =>
+    discord({ connected: true, status: "active", guild_name: "Acme HQ" });
+
+  it("gives a member a code to type in Discord", async () => {
+    fakeApi({
+      ...signedIn,
+      "GET /api/slack": slack(),
+      "GET /api/discord": connected(),
+      "GET /api/discord/me": { linked: false, discord_username: "" },
+      "POST /api/discord/link-code": {
+        code: "ABCD-EFGH",
+        expires_at: "2026-12-19T10:10:00Z",
+      },
+      "GET /api/projects": [],
+      "GET /api/discord/channels": [],
+    });
+    renderApp("/settings/connections");
+    const card = await discordRegion();
+    await userEvent.click(
+      await card.findByRole("button", { name: "Link my Discord account" }),
+    );
+    expect(await card.findByRole("status")).toHaveTextContent(
+      "/agentdesk link code:ABCD-EFGH",
+    );
+  });
+
+  it("shows a linked account and lets them unlink it", async () => {
+    let linked = true;
+    const api = fakeApi({
+      ...signedIn,
+      "GET /api/slack": slack(),
+      "GET /api/discord": connected(),
+      "GET /api/discord/me": () => ({
+        linked,
+        discord_username: linked ? "pat" : "",
+      }),
+      "DELETE /api/discord/me": () => {
+        linked = false;
+        return undefined;
+      },
+      "GET /api/projects": [],
+      "GET /api/discord/channels": [],
+    });
+    renderApp("/settings/connections");
+    const card = await discordRegion();
+    expect(await card.findByText(/Linked to pat/)).toBeInTheDocument();
+    await userEvent.click(card.getByRole("button", { name: "Unlink" }));
+    expect(
+      await card.findByRole("button", { name: "Link my Discord account" }),
+    ).toBeInTheDocument();
+    expect(
+      api.calls.some(
+        (c) => c.method === "DELETE" && c.path === "/api/discord/me",
+      ),
+    ).toBe(true);
+  });
+});

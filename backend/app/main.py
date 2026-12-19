@@ -8,9 +8,18 @@ from fastapi import FastAPI
 from app import audit, csrf, errors, headers, owner_settings, security_net, tenancy
 from app.backup import NightlyBackup
 from app.chat.events import StreamHub
-from app.config import Settings, backup_cron_secret, check_required_secrets, get_settings, slack_configured
+from app.config import (
+    Settings,
+    backup_cron_secret,
+    check_required_secrets,
+    extra_hosts,
+    get_settings,
+    proxy_secret,
+    slack_configured,
+)
 from app.crypto import KeyCipher
 from app.db import Database
+from app.discord import sync as discord_sync
 from app.ratelimit import LoginLimiter
 from app.redact import install_logging_filter
 from app.routes import (
@@ -50,6 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     audit.install()  # AD-74: every change goes to the audit log
     tenancy.install()  # AD-38: a signed-in session only sees its own workspace
     slack_sync.install()  # AD-58: replies to a Slack thread's message join that thread
+    discord_sync.install()  # AD-157: replies to a Discord message go back to Discord
     app = FastAPI(title="AgentDesk", version="0.1.0", lifespan=_lifespan)
     app.state.settings = settings
     app.state.db = Database(settings.database_url, settings.db_pool_size, settings.db_max_overflow)
@@ -63,7 +73,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.slack_transport = None  # AD-57: tests swap in a fake Slack
     app.state.discord_transport = None  # AD-156: tests swap in a fake Discord
     app.state.slack_seen = SeenEvents()  # AD-58: an event Slack sends twice is handled once
-    security_net.install(app, settings.cors_origins, settings.public_url)
+    security_net.install(app, settings.cors_origins, settings.public_url, extra_hosts(settings))
+    if proxy_secret(settings):  # AD-147: a hosted backend answers only through the Vercel frontend
+        security_net.install_proxy_guard(app, proxy_secret(settings))
     errors.install(app)
     csrf.install(app)
     headers.install(app)

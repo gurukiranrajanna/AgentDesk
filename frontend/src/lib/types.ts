@@ -438,3 +438,14 @@ export interface DiscordLink {
   channel_id: string;
   channel_name: string;
 }
+
+/** AD-157: the code a member types as /agentdesk link in Discord. */
+export interface DiscordLinkCode {
+  code: string;
+  expires_at: string;
+}
+
+export interface DiscordMe {
+  linked: boolean;
+  discord_username: string;
+}

@@ -726,3 +726,17 @@ class DiscordLinkOut(Out):
 
 class DiscordChannelChoice(In):
     channel_id: str | None = Field(default=None, max_length=32, pattern=r"^[0-9]+$")
+
+
+class DiscordLinkCodeOut(BaseModel):
+    """AD-157: the code a member types as /agentdesk link in Discord, and when it stops working."""
+
+    code: str
+    expires_at: datetime
+
+
+class DiscordMeOut(BaseModel):
+    """AD-157: whether the signed-in member's Discord account is linked."""
+
+    linked: bool
+    discord_username: str = ""
