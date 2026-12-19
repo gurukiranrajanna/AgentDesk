@@ -24,6 +24,9 @@ AUDIT_ACTIONS = ("create", "update", "delete")
 # Who may summon a project's agents from another project (AD-42).
 SUMMON_POLICIES = ("anyone", "managers", "off")
 SUMMON_OUTCOMES = ("ran", "refused")
+# A workflow run and each of its steps (AD-48). waiting means paused for the owner (AD-49).
+WORKFLOW_RUN_STATUSES = ("running", "waiting", "done", "failed")
+WORKFLOW_STEP_TYPES = ("agent", "webhook", "approval")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -108,6 +111,18 @@ class Message(Base):
     approval_id: Mapped[int | None] = mapped_column(
         ForeignKey("approvals.id", ondelete="SET NULL", use_alter=True), default=None
     )
+    # AD-58: the Slack thread this message belongs to, and its own Slack timestamp once it is in Slack.
+    # A message from Slack has its ts from the start; a reply gets one when it is posted there.
+    slack_thread_id: Mapped[int | None] = mapped_column(
+        ForeignKey("slack_threads.id", ondelete="SET NULL", use_alter=True), index=True, default=None
+    )
+    slack_ts: Mapped[str | None] = mapped_column(String(32), default=None)
+    # AD-157: the /agentdesk command this message came from or answers, and its own Discord message id once
+    # it is in Discord. The command's own message is marked "command", so it is never posted back.
+    discord_request_id: Mapped[int | None] = mapped_column(
+        ForeignKey("discord_requests.id", ondelete="SET NULL", use_alter=True), index=True, default=None
+    )
+    discord_message_id: Mapped[str | None] = mapped_column(String(32), default=None)
 
     agent: Mapped[Agent | None] = relationship()
     runs: Mapped[list["Run"]] = relationship(
@@ -152,6 +167,10 @@ class Run(Base):
     # The flow a flow run called (AD-30).
     flow_id: Mapped[int | None] = mapped_column(
         ForeignKey("flows.id", ondelete="SET NULL", use_alter=True), index=True, default=None
+    )
+    # The workflow run a @flow message started, when the flow is one of the project's own workflows (AD-117).
+    workflow_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("workflow_runs.id", ondelete="SET NULL", use_alter=True), index=True, default=None
     )
 
     message: Mapped[Message] = relationship(back_populates="runs", foreign_keys=[message_id])
@@ -293,6 +312,14 @@ class Approval(Base):
     artifact_id: Mapped[int | None] = mapped_column(ForeignKey("artifacts.id", ondelete="CASCADE"), default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     decided_at: Mapped[datetime | None] = mapped_column(default=None)
+    # AD-59: who decided, and where: "web" or "slack". Older decisions have neither.
+    decided_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
+    decided_via: Mapped[str | None] = mapped_column(String(10), default=None)
+    decided_by: Mapped["User | None"] = relationship(lazy="joined")
+
+    @property
+    def decided_by_email(self) -> str | None:
+        return self.decided_by.email if self.decided_by else None
 
 
 class Flow(Base):
@@ -440,3 +467,276 @@ class Summon(Base):
     outcome: Mapped[str] = mapped_column(String(10))
     reason: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+
+
+class Workflow(Base):
+    """A project's own multi-step workflow, run as @flow:name once published (AD-47).
+
+    ``definition`` is the draft the builder edits; ``published_definition`` is what chat runs. Both are
+    JSON written by app.workflows.definition.
+    """
+
+    __tablename__ = "workflows"
+    __table_args__ = (UniqueConstraint("project_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(40))
+    description: Mapped[str] = mapped_column(Text, default="")
+    definition: Mapped[str] = mapped_column(Text, default='{"inputs":[],"steps":[]}')
+    published_definition: Mapped[str | None] = mapped_column(Text, default=None)
+    published_at: Mapped[datetime | None] = mapped_column(default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+    @property
+    def handle(self) -> str:
+        return f"@flow:{self.name}"
+
+
+class WorkflowRun(Base):
+    """One run of a workflow: the definition it ran, the inputs it was given and how it ended (AD-48).
+
+    The definition is copied in, so a run reads the same after the workflow is edited or deleted.
+    """
+
+    __tablename__ = "workflow_runs"
+    __table_args__ = (CheckConstraint(_in("status", WORKFLOW_RUN_STATUSES), name="status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    workflow_id: Mapped[int | None] = mapped_column(
+        ForeignKey("workflows.id", ondelete="SET NULL"), index=True, default=None
+    )
+    workflow_name: Mapped[str] = mapped_column(String(40))
+    definition: Mapped[str] = mapped_column(Text)
+    inputs: Mapped[str] = mapped_column(Text, default="{}")  # JSON: input name -> value
+    status: Mapped[str] = mapped_column(String(10), default="running")
+    test: Mapped[bool] = mapped_column(default=False)  # a test run from the builder, not from chat
+    # The chat message that started it, if chat did, and who sent it.
+    message_id: Mapped[int | None] = mapped_column(ForeignKey("messages.id", ondelete="SET NULL"), default=None)
+    started_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
+    output: Mapped[str] = mapped_column(Text, default="")  # the last step's output, once done
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(default=None)
+
+    steps: Mapped[list["WorkflowStepRun"]] = relationship(
+        back_populates="run", order_by="WorkflowStepRun.id", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class WorkflowStepRun(Base):
+    """One attempt at one step of a workflow run (AD-48). A retried step gets a new row (AD-50)."""
+
+    __tablename__ = "workflow_step_runs"
+    __table_args__ = (
+        CheckConstraint(_in("status", WORKFLOW_RUN_STATUSES), name="status"),
+        CheckConstraint(_in("step_type", WORKFLOW_STEP_TYPES), name="step_type"),
+        CheckConstraint("attempt >= 1", name="attempt"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("workflow_runs.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer)  # 0 for the first step
+    step_id: Mapped[str] = mapped_column(String(32))
+    step_type: Mapped[str] = mapped_column(String(10))
+    attempt: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(10), default="running")
+    input: Mapped[str] = mapped_column(Text, default="")  # the step's text with references filled in
+    output: Mapped[str] = mapped_column(Text, default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    # An agent step's model call (AD-85 style). Cost is in micro-dollars.
+    agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), default=None)
+    model: Mapped[str] = mapped_column(String(80), default="")
+    tokens_in: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_out: Mapped[int] = mapped_column(Integer, default=0)
+    cost_micros: Mapped[int] = mapped_column(Integer, default=0)
+    # The owner's approval an approval step waits on (AD-49).
+    approval_id: Mapped[int | None] = mapped_column(
+        ForeignKey("approvals.id", ondelete="SET NULL"), index=True, default=None
+    )
+    started_at: Mapped[datetime] = mapped_column(default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(default=None)
+
+    run: Mapped[WorkflowRun] = relationship(back_populates="steps")
+
+    @property
+    def cost_usd(self) -> float:
+        return round((self.cost_micros or 0) / 1_000_000, 6)
+
+
+SLACK_INSTALL_STATUSES = ("active", "broken")
+
+
+class SlackInstall(Base):
+    """The Slack workspace connected to an AgentDesk workspace (AD-57).
+
+    One Slack workspace per AgentDesk workspace. The bot token is stored encrypted with the master key,
+    like an LLM key (AD-15), and never leaves the server.
+    """
+
+    __tablename__ = "slack_installs"
+    __table_args__ = (CheckConstraint(_in("status", SLACK_INSTALL_STATUSES), name="status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), unique=True)
+    team_id: Mapped[str] = mapped_column(String(32), unique=True)
+    team_name: Mapped[str] = mapped_column(String(120), default="")
+    bot_user_id: Mapped[str] = mapped_column(String(32), default="")
+    encrypted_token: Mapped[str] = mapped_column(Text)
+    scopes: Mapped[str] = mapped_column(Text, default="")
+    # broken means Slack refused the token (the app was removed, or the token revoked); error says what Slack said.
+    status: Mapped[str] = mapped_column(String(10), default="active")
+    error: Mapped[str] = mapped_column(Text, default="")
+    installed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    # AD-61: the channel that hears about new approvals and finished workflow runs, and since when.
+    notify_channel_id: Mapped[str | None] = mapped_column(String(32), default=None)
+    notify_channel_name: Mapped[str] = mapped_column(String(120), default="")
+    notify_since: Mapped[datetime | None] = mapped_column(default=None)
+
+
+class SlackPost(Base):
+    """Something AgentDesk posted to the notify channel (AD-61), so each thing is posted once.
+
+    kind is "approval" or "workflow_run"; ref_id is that row's id. ts is Slack's id for the post, used to
+    update an approval's post once it is decided.
+    """
+
+    __tablename__ = "slack_posts"
+    __table_args__ = (UniqueConstraint("install_id", "kind", "ref_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    install_id: Mapped[int] = mapped_column(ForeignKey("slack_installs.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    ref_id: Mapped[int] = mapped_column(Integer)
+    channel_id: Mapped[str] = mapped_column(String(32))
+    ts: Mapped[str] = mapped_column(String(32), default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class SlackChannel(Base):
+    """A Slack channel linked to a project (AD-58): an @AgentDesk mention there goes to that project's agents.
+
+    A project has at most one channel and a channel belongs to one project, so a mention has one place to go.
+    """
+
+    __tablename__ = "slack_channels"
+    __table_args__ = (UniqueConstraint("install_id", "channel_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    install_id: Mapped[int] = mapped_column(ForeignKey("slack_installs.id", ondelete="CASCADE"), index=True)
+    channel_id: Mapped[str] = mapped_column(String(32))
+    channel_name: Mapped[str] = mapped_column(String(120), default="")
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), unique=True)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class SlackThread(Base):
+    """A Slack thread that is also a conversation in a project's chat (AD-58, AD-60).
+
+    thread_ts is the Slack timestamp of the thread's first message, which Slack uses as the thread's id.
+    """
+
+    __tablename__ = "slack_threads"
+    __table_args__ = (UniqueConstraint("install_id", "channel_id", "thread_ts"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    install_id: Mapped[int] = mapped_column(ForeignKey("slack_installs.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    channel_id: Mapped[str] = mapped_column(String(32))
+    thread_ts: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+DISCORD_INSTALL_STATUSES = ("active", "broken")
+
+
+class DiscordInstall(Base):
+    """The Discord server connected to an AgentDesk workspace (AD-156).
+
+    The bot itself is the server's (AGENTDESK_DISCORD_ settings); this is which Discord server it answers for
+    this workspace. One Discord server per AgentDesk workspace, so a command there has one place to go.
+    """
+
+    __tablename__ = "discord_installs"
+    __table_args__ = (CheckConstraint(_in("status", DISCORD_INSTALL_STATUSES), name="status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), unique=True)
+    guild_id: Mapped[str] = mapped_column(String(32), unique=True)
+    guild_name: Mapped[str] = mapped_column(String(120), default="")
+    # broken means Discord refused the bot (its token was reset, or it was removed from the server).
+    status: Mapped[str] = mapped_column(String(10), default="active")
+    error: Mapped[str] = mapped_column(Text, default="")
+    installed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class DiscordChannel(Base):
+    """A Discord channel linked to a project (AD-156): /agentdesk there goes to that project's agents."""
+
+    __tablename__ = "discord_channels"
+    __table_args__ = (UniqueConstraint("install_id", "channel_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    install_id: Mapped[int] = mapped_column(ForeignKey("discord_installs.id", ondelete="CASCADE"), index=True)
+    channel_id: Mapped[str] = mapped_column(String(32))
+    channel_name: Mapped[str] = mapped_column(String(120), default="")
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), unique=True)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class DiscordMember(Base):
+    """A Discord account linked to an AgentDesk member (AD-157).
+
+    Discord doesn't give bots anyone's email, so a member links their account once: AgentDesk shows them a
+    short code and they type /agentdesk link with it in Discord. Their messages then come in as theirs, with
+    their role.
+    """
+
+    __tablename__ = "discord_members"
+    __table_args__ = (
+        UniqueConstraint("install_id", "discord_user_id", name="uq_discord_members_install_id"),
+        UniqueConstraint("install_id", "user_id", name="uq_discord_members_install_user"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    install_id: Mapped[int] = mapped_column(ForeignKey("discord_installs.id", ondelete="CASCADE"), index=True)
+    discord_user_id: Mapped[str] = mapped_column(String(32))
+    discord_username: Mapped[str] = mapped_column(String(120), default="")
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class DiscordLinkCode(Base):
+    """A short-lived code a member types in Discord to link their account (AD-157). Only its hash is kept."""
+
+    __tablename__ = "discord_link_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column()
+
+
+class DiscordRequest(Base):
+    """One use of /agentdesk ask (AD-157): where the replies go back to.
+
+    Discord lets the interaction's own token edit the first answer and add follow-ups for 15 minutes. The
+    token is stored encrypted. After that, replies are posted to the channel by the bot instead.
+    """
+
+    __tablename__ = "discord_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    install_id: Mapped[int] = mapped_column(ForeignKey("discord_installs.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    channel_id: Mapped[str] = mapped_column(String(32))
+    interaction_id: Mapped[str] = mapped_column(String(32), unique=True)
+    encrypted_token: Mapped[str] = mapped_column(Text)
+    question: Mapped[str] = mapped_column(Text, default="")
+    answered: Mapped[bool] = mapped_column(default=False)  # the first answer replaced "thinking..."
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)

@@ -1,0 +1,41 @@
+# AgentDesk backend on Render (AD-147). In Render: New > Blueprint, pick this repository.
+# Render then asks for each value marked "sync: false". The README's Deploy section says what goes in each.
+# Prices on Render's pricing page (checked Dec 19, 2026): the web service plan is $7 a month and the database plan
+# $6 a month, plus $0.30 per GB of database storage.
+services:
+  - type: web
+    name: agentdesk-api
+    runtime: docker
+    rootDir: backend            # only changes under backend/ start a deploy
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: 0.5c-512mb            # always on; the free plan sleeps after 15 minutes, which stops the nightly jobs
+    branch: main
+    autoDeployTrigger: checksPass  # deploy main only after its CI checks pass
+    healthCheckPath: /api/health
+    preDeployCommand: alembic upgrade head
+    envVars:
+      - key: AGENTDESK_DATABASE_URL
+        fromDatabase:
+          name: agentdesk-db
+          property: connectionString
+      - key: AGENTDESK_SESSION_SECRET
+        generateValue: true
+      - key: AGENTDESK_MASTER_KEY  # encrypts stored LLM keys; keep a copy somewhere safe, it can't be recovered
+        sync: false
+      - key: AGENTDESK_PROXY_SECRET  # the same value as AGENTDESK_PROXY_SECRET on the Vercel frontend
+        sync: false
+      - key: AGENTDESK_PUBLIC_URL  # the Vercel frontend's https address, e.g. https://agentdesk.vercel.app
+        sync: false
+      - key: AGENTDESK_SIGNUP
+        value: invite
+
+databases:
+  - name: agentdesk-db
+    region: singapore
+    plan: 0.1c-256mb
+    postgresMajorVersion: "18"
+    databaseName: agentdesk
+    user: agentdesk
+    ipAllowList: []  # reachable only from inside Render, not from the internet
