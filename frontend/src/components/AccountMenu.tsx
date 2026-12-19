@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { NavLink, useNavigate } from "react-router-dom";
-import { Inbox, LogOut, Settings, Users } from "lucide-react";
+import { Inbox, LogOut, ScrollText, Settings, Users } from "lucide-react";
 import { api } from "@/lib/api";
 import { resetSession } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 const item =
-  "flex w-12 flex-col items-center gap-1 rounded-[10px] py-2 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground";
+  "flex w-12 shrink-0 flex-col items-center gap-1 rounded-[10px] py-2 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground";
 const active = "bg-muted text-foreground";
 
 export function SignOutButton() {
@@ -52,7 +52,11 @@ export function TopNav() {
         <Users className="size-5" aria-hidden="true" />
         Team
       </NavLink>
-      <div className="mt-auto flex flex-col items-center gap-1">
+      <NavLink to="/audit" className={({ isActive }) => cn(item, isActive && active)}>
+        <ScrollText className="size-5" aria-hidden="true" />
+        Audit log
+      </NavLink>
+      <div className="flex flex-row items-center gap-1 md:mt-auto md:flex-col">
         <NavLink to="/settings" className={({ isActive }) => cn(item, isActive && active)}>
           <Settings className="size-5" aria-hidden="true" />
           Settings

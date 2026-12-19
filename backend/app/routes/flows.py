@@ -17,6 +17,7 @@ from app.models import Flow
 from app.permissions import require
 from app.routes.projects import get_project
 from app.schemas import FlowCreate, FlowInput, FlowOut, FlowStarter, FlowUpdate
+from app.workflows import store
 
 router = APIRouter(prefix="/api/projects/{project_id}/flows", tags=["flows"], dependencies=[Depends(require_owner)])
 
@@ -69,6 +70,11 @@ def create_flow(
     project_id: int, body: FlowCreate, db: Session = Depends(get_db), settings: Settings = Depends(get_app_settings)
 ):
     get_project(db, project_id)
+    if store.by_name(db, project_id, body.name) is not None:  # AD-117: @flow:name has to mean one thing
+        raise ApiError(
+            409, "conflict", f"This project already has a workflow called {body.name}, so @flow:{body.name} is taken.",
+            [{"field": "name", "message": "Pick another name."}],
+        )
     flow = Flow(
         project_id=project_id, name=body.name, webhook_url=_url(body.webhook_url, settings),
         description=body.description, inputs=json.dumps([i.model_dump() for i in body.inputs]),
