@@ -4,25 +4,23 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-57-slack-oauth`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-65-launch-docs`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-57: Slack app install and OAuth**
+**AD-65: launch checklist and docs**
 
-Before: AgentDesk had no way to reach Slack.
+Before: setting up a hosted AgentDesk meant piecing it together from each branch's notes, and there was no guide for the people using it.
 
-After: an owner or admin connects a Slack workspace from Settings > Connections, and the connection shows as active there.
+After: three guides cover launch from start to finish, so a new person can set up an account and get going from the docs alone.
 
-- **Connect:** Connect Slack sends you to Slack to allow the app. Slack sends you back with a code, AgentDesk swaps it for a bot token, stores the token encrypted with the master key, and shows the Slack workspace as Active. Members see the connection but can't change it.
-- **Safety:** the session cookie doesn't come back from Slack (it's SameSite=Strict), so the link to Slack carries who started it, signed with the session secret and good for ten minutes. A Slack workspace connects to one AgentDesk workspace only. Disconnect revokes the token in Slack.
-- **Broken connections:** if Slack later refuses the token, the card says Needs reconnecting and offers Connect Slack again.
-- **Server settings:** `AGENTDESK_PUBLIC_URL` (the address people and Slack reach AgentDesk at, also allowed past the Host check) and `AGENTDESK_SLACK_CLIENT_ID`, `AGENTDESK_SLACK_CLIENT_SECRET` and `AGENTDESK_SLACK_SIGNING_SECRET`. Without them the card says Slack isn't set up on this server.
-- **Setting up the Slack app:** at api.slack.com/apps, create an app, add the redirect URL `<public url>/api/slack/oauth/callback` under OAuth & Permissions, and copy the client ID, client secret and signing secret into `backend/.env`. The bot scopes AgentDesk asks for are listed in `backend/app/slack/oauth.py`.
-- **Code:** `backend/app/slack/` (client and OAuth state), `backend/app/routes/slack.py`, the `slack_installs` table (migration 0026), and `frontend/src/pages/ConnectionsPage.tsx`.
-- **Tests:** `backend/tests/test_slack_install.py` (connect, cancel, tampered or old links, Slack refusing the code, disconnect, roles, the public host) against a fake Slack; `frontend/src/pages/ConnectionsPage.test.tsx`.
+- **[Hosting AgentDesk](docs/hosting.md):** what it costs, the two secrets to make, the Render and Vercel steps, creating the owner account, inviting the team, Slack and Discord, and backups.
+- **[Using AgentDesk](docs/user-guide.md):** for everyone on the team: getting in with an invite, projects and agents, @ mentions and summons, tasks, approvals, workflows, roles, Slack, Discord and spending.
+- **[Launch checklist](docs/launch-checklist.md):** the things to tick off before inviting people, including creating the owner account straight away and testing a restore.
+- **First-run page:** the owner sign-up no longer says "for this computer", since a hosted AgentDesk isn't on one.
+- **Tests:** `backend/tests/test_docs.py` checks that the guides link only to files that exist, name every value Render and Vercel ask for, name only addresses the backend really serves, and are linked from this README.
 
 ## Built so far
 
@@ -167,6 +165,24 @@ V2, sprint 4 (visual builder):
 V2, sprint 5 (Slack):
 
 1. AD-57: Slack app install and OAuth
+2. AD-58: Slack mentions go to the same router as the web chat, with replies in a thread.
+3. AD-59: approve or reject from Slack buttons, recorded in the approval log.
+4. AD-60: Slack threads and project chats stay in step, both ways.
+5. AD-61: new approvals and finished workflow runs are posted to a Slack channel you pick.
+6. AD-114: Settings > Connections shows each chat app and how it stands.
+
+V2, sprint 6 (Mobile and launch):
+
+1. AD-64: the chat and approvals screens fit a phone screen.
+2. AD-148: a hosted server's scheduled job takes the nightly backup through a protected endpoint.
+3. AD-149: on Postgres, backups are pg_dump files in an S3-compatible bucket, with a restore command.
+4. AD-66: a load test for the chat router, fixes for what broke under load, and a security checklist.
+5. AD-133: acceptance tests for V2 users, workspaces and Slack (WhatsApp was later set aside for Discord).
+6. AD-156: connect a Discord server and link its channels to projects (in place of WhatsApp).
+7. AD-157: /agentdesk ask in Discord reaches the same agents as the web, with replies back in Discord.
+8. AD-147: the backend deploys to Render as an always-on Docker service with Postgres, after CI passes.
+9. AD-146: the frontend deploys to Vercel and forwards /api to the Render backend with the proxy secret.
+10. AD-65: a hosting guide, a user guide and a launch checklist in docs/.
 
 ## Run it
 
@@ -196,7 +212,7 @@ The copy builds the Postgres database from the migrations, refuses one that alre
 
 ### Settings
 
-Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`, `AGENTDESK_SIGNUP`.
+Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`, `AGENTDESK_SIGNUP`, `AGENTDESK_PUBLIC_URL`, the `AGENTDESK_SLACK_` settings, the `AGENTDESK_DISCORD_` settings, `AGENTDESK_HOSTED`, `AGENTDESK_PROXY_SECRET` and `AGENTDESK_ALLOWED_HOSTS`.
 
 Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
 
@@ -223,4 +239,5 @@ Before the first `npm run e2e`, run `npx playwright install chromium`. The test 
 - `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
 - `TESTING.md` maps each testing ticket to its tests.
 - `python scripts/check_security_tests.py` (in `backend/`) checks that each security control has a test that fails without it.
-- CI runs four jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), backend-postgres (the same tests and migrations on Postgres 16), frontend (typecheck, ESLint, unit tests, build), and security (gitleaks, pip-audit, npm audit). Pushes to main also run the end-to-end browser test.
+- CI runs five jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), backend-postgres (the same tests and migrations on Postgres 18), frontend (typecheck, ESLint, unit tests, build), docker (builds the Render image and starts it against Postgres) and security (gitleaks, pip-audit, npm audit). Pushes to main also run the end-to-end browser test.
+- Hosting: [docs/hosting.md](docs/hosting.md) puts AgentDesk on Render and Vercel, [docs/launch-checklist.md](docs/launch-checklist.md) lists what to check before inviting people, and [docs/user-guide.md](docs/user-guide.md) is for everyone using it.

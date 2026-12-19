@@ -56,7 +56,8 @@ def come_back(client, **params):
 def test_connect_and_see_it_active(owner_client, slack, app):
     before = owner_client.get("/api/slack").json()
     assert before == {"configured": True, "connected": False, "status": None, "team_name": "", "error": "",
-                      "connected_at": None, "can_manage": True}
+                      "connected_at": None, "can_manage": True,
+                      "notify_channel_id": None, "notify_channel_name": ""}
 
     r = come_back(owner_client, code="abc", state=start(owner_client))
     assert r.status_code == 303

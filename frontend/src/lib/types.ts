@@ -110,6 +110,7 @@ export interface Message {
   created_at: string;
   task_id: number | null;
   approval_id: number | null;
+  slack_thread_id?: number | null; // AD-60: part of a Slack thread
 }
 
 export interface MessagePage {
@@ -206,6 +207,8 @@ export interface Approval {
   artifact_id: number | null;
   created_at: string;
   decided_at: string | null;
+  decided_by_email?: string | null; // AD-59
+  decided_via?: "web" | "slack" | null;
 }
 
 export interface FlowInput {
@@ -377,4 +380,72 @@ export interface SlackStatus {
   error: string;
   connected_at: string | null;
   can_manage: boolean;
+  /** AD-61: where new approvals and finished workflow runs are posted, if anywhere. */
+  notify_channel_id: string | null;
+  notify_channel_name: string;
+}
+
+export interface SlackNotify {
+  channel_id: string | null;
+  channel_name: string;
+  bot_in_channel: boolean;
+}
+
+/** A Slack channel AgentDesk can see, and the project it is linked to (AD-58). */
+export interface SlackChannel {
+  id: string;
+  name: string;
+  is_private: boolean;
+  project_id: number | null;
+}
+
+export interface SlackLink {
+  project_id: number;
+  channel_id: string;
+  channel_name: string;
+  bot_in_channel: boolean;
+}
+
+/** AD-156: the workspace's Discord server, connected in place of WhatsApp. */
+export interface DiscordStatus {
+  configured: boolean;
+  connected: boolean;
+  status: "active" | "broken" | null;
+  guild_id: string;
+  guild_name: string;
+  error: string;
+  connected_at: string | null;
+  /** Discord's page to add the bot to a server. Empty until Discord is set up on the server. */
+  invite_url: string;
+  can_manage: boolean;
+}
+
+/** A Discord server the bot is in; taken means another AgentDesk workspace has it. */
+export interface DiscordServer {
+  id: string;
+  name: string;
+  taken: boolean;
+}
+
+export interface DiscordChannel {
+  id: string;
+  name: string;
+  project_id: number | null;
+}
+
+export interface DiscordLink {
+  project_id: number;
+  channel_id: string;
+  channel_name: string;
+}
+
+/** AD-157: the code a member types as /agentdesk link in Discord. */
+export interface DiscordLinkCode {
+  code: string;
+  expires_at: string;
+}
+
+export interface DiscordMe {
+  linked: boolean;
+  discord_username: string;
 }

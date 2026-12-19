@@ -18,6 +18,7 @@ def slack_settings(settings):
         "public_url": PUBLIC_URL, "slack_client_id": CLIENT_ID,
         "slack_client_secret": SecretStr("slack-client-secret-for-tests"),
         "slack_signing_secret": SecretStr(SIGNING_SECRET),
+        "slack_notify_seconds": 0,  # tests call notify.tick() themselves
     })
 
 
@@ -59,6 +60,9 @@ class FakeSlack:
             return {"ok": True, "user": user} if user else {"ok": False, "error": "user_not_found"}
         if method == "conversations.list":
             return {"ok": True, "channels": self.channels, "response_metadata": {"next_cursor": ""}}
+        if method == "conversations.info":
+            found = [c for c in self.channels if c["id"] == body.get("channel")]
+            return {"ok": True, "channel": found[0]} if found else {"ok": False, "error": "channel_not_found"}
         if method in ("chat.postMessage", "chat.update"):
             self._ts += 1
             return {"ok": True, "channel": body.get("channel"), "ts": f"{self._ts}.000100"}
@@ -82,3 +86,39 @@ def join(app, owner_client, email: str, role: str = "member"):
     assert r.status_code == 201, r.text
     c.headers["X-CSRF-Token"] = c.cookies.get("agentdesk_csrf")
     return c
+
+
+def connect(app, owner_client, slack) -> None:
+    """Owner connects the Slack workspace (AD-57), skipping the browser round trip."""
+    from urllib.parse import parse_qs, urlsplit
+
+    state = parse_qs(urlsplit(owner_client.post("/api/slack/install").json()["url"]).query)["state"][0]
+    saved = dict(owner_client.cookies)
+    owner_client.cookies.clear()
+    try:
+        r = owner_client.get("/api/slack/oauth/callback", params={"code": "abc", "state": state},
+                             headers={"host": "desk.example.com"}, follow_redirects=False)
+    finally:
+        for k, v in saved.items():
+            owner_client.cookies.set(k, v)
+    assert r.headers["location"].endswith("slack=connected"), r.headers["location"]
+
+
+def send_event(client, payload: dict, *, secret: str = SIGNING_SECRET, ts: str | None = None):
+    """Slack calling the Events API, signed as Slack signs it."""
+    import time
+
+    from app.slack import verify
+
+    body = json.dumps(payload).encode()
+    ts = ts or str(int(time.time()))
+    saved = dict(client.cookies)
+    client.cookies.clear()  # Slack has no AgentDesk session
+    try:
+        return client.post("/api/slack/events", content=body, headers={
+            "content-type": "application/json", "x-slack-request-timestamp": ts,
+            "x-slack-signature": verify.sign(secret, ts, body), "host": "desk.example.com",
+        })
+    finally:
+        for k, v in saved.items():
+            client.cookies.set(k, v)

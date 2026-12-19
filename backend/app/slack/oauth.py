@@ -19,9 +19,10 @@ STATE_SECONDS = 600
 # What the bot may do. Each later ticket's needs are here, so a workspace installs once.
 BOT_SCOPES = (
     "app_mentions:read",  # AD-58: an @AgentDesk mention in a channel
-    "channels:history",  # AD-60: replies in a thread the bot is part of
+    "channels:history",  # AD-60: replies in a thread the bot is part of (events message.channels, message.groups)
     "groups:history",
     "channels:read",  # AD-58, AD-61: the channel pickers
+    "channels:join",  # AD-58: join a public channel when it's linked to a project
     "groups:read",
     "chat:write",  # replies, approvals and notifications
     "chat:write.customize",  # an agent's reply shows under the agent's name
