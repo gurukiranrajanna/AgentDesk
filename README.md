@@ -4,35 +4,23 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-157-discord-routing`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-65-launch-docs`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-157: Discord messages go to the same router as the web chat**
+**AD-65: launch checklist and docs**
 
-Before: Discord could be connected (AD-156), but `/agentdesk` only said which project a channel talked to.
+Before: setting up a hosted AgentDesk meant piecing it together from each branch's notes, and there was no guide for the people using it.
 
-After: `/agentdesk ask` in a linked channel sends the message to that project's agents, and their replies come back in Discord. An @cto question gets the same agent and the same reply as on the web.
+After: three guides cover launch from start to finish, so a new person can set up an account and get going from the docs alone.
 
-- **Ask:** type `/agentdesk ask message:@cto which database should we use?` Discord shows "AgentDesk is thinking…" and the agent's reply replaces it. A handoff to another agent arrives as its own message, and a long reply is split to fit Discord's 2,000-character limit.
-- **Link your account once:** Discord doesn't tell bots anyone's email, so each member presses "Link my Discord account" under Settings > Connections and types `/agentdesk link code:XXXX-XXXX` in Discord. The code works once and only for ten minutes. After that, their messages come in as theirs, with their role and the project's summon rules.
-- **Removed members:** someone taken out of the workspace can't send messages from Discord any more, even with a linked account.
-- **After 15 minutes:** Discord's reply window lasts 15 minutes. A slower answer is posted in the channel by the bot instead.
-- **No surprise pings:** replies never ping @everyone, roles or people.
-- **Approvals:** an approval request shows in Discord with a note to approve or reject it in AgentDesk. Buttons in Discord aren't part of this ticket.
-- **Stored safely:** the interaction's token, which can post replies for 15 minutes, is stored encrypted. Link codes are stored only as hashes.
-- **Tests:** `backend/tests/test_discord_routing.py`, the Discord account tests in `frontend/src/pages/ConnectionsPage.test.tsx`, and AD-156/AD-157 in the V2 coverage map. The security check now guards 29 controls.
-
-Set up Discord (whoever runs AgentDesk, once):
-
-1. Set `AGENTDESK_PUBLIC_URL` to an https address Discord can reach (a domain, or a tunnel such as ngrok or Cloudflare Tunnel).
-2. At discord.com/developers/applications, make an application. On General Information, copy the Application ID and the Public Key into `AGENTDESK_DISCORD_APPLICATION_ID` and `AGENTDESK_DISCORD_PUBLIC_KEY`, and set Interactions Endpoint URL to `https://YOUR-ADDRESS/api/discord/interactions`.
-3. On the Bot page, reset the token and copy it into `AGENTDESK_DISCORD_BOT_TOKEN`. Keep it out of git.
-4. Restart AgentDesk.
-
-Then connect the server under Settings > Connections, link a channel to a project, link your own account, and use `/agentdesk ask` in that channel.
+- **[Hosting AgentDesk](docs/hosting.md):** what it costs, the two secrets to make, the Render and Vercel steps, creating the owner account, inviting the team, Slack and Discord, and backups.
+- **[Using AgentDesk](docs/user-guide.md):** for everyone on the team: getting in with an invite, projects and agents, @ mentions and summons, tasks, approvals, workflows, roles, Slack, Discord and spending.
+- **[Launch checklist](docs/launch-checklist.md):** the things to tick off before inviting people, including creating the owner account straight away and testing a restore.
+- **First-run page:** the owner sign-up no longer says "for this computer", since a hosted AgentDesk isn't on one.
+- **Tests:** `backend/tests/test_docs.py` checks that the guides link only to files that exist, name every value Render and Vercel ask for, name only addresses the backend really serves, and are linked from this README.
 
 ## Built so far
 
@@ -192,6 +180,9 @@ V2, sprint 6 (Mobile and launch):
 5. AD-133: acceptance tests for V2 users, workspaces and Slack (WhatsApp was later set aside for Discord).
 6. AD-156: connect a Discord server and link its channels to projects (in place of WhatsApp).
 7. AD-157: /agentdesk ask in Discord reaches the same agents as the web, with replies back in Discord.
+8. AD-147: the backend deploys to Render as an always-on Docker service with Postgres, after CI passes.
+9. AD-146: the frontend deploys to Vercel and forwards /api to the Render backend with the proxy secret.
+10. AD-65: a hosting guide, a user guide and a launch checklist in docs/.
 
 ## Run it
 
@@ -221,7 +212,7 @@ The copy builds the Postgres database from the migrations, refuses one that alre
 
 ### Settings
 
-Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`, `AGENTDESK_SIGNUP`, `AGENTDESK_PUBLIC_URL`, the `AGENTDESK_SLACK_` settings and the `AGENTDESK_DISCORD_` settings.
+Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`, `AGENTDESK_SIGNUP`, `AGENTDESK_PUBLIC_URL`, the `AGENTDESK_SLACK_` settings, the `AGENTDESK_DISCORD_` settings, `AGENTDESK_HOSTED`, `AGENTDESK_PROXY_SECRET` and `AGENTDESK_ALLOWED_HOSTS`.
 
 Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
 
@@ -248,4 +239,5 @@ Before the first `npm run e2e`, run `npx playwright install chromium`. The test 
 - `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
 - `TESTING.md` maps each testing ticket to its tests.
 - `python scripts/check_security_tests.py` (in `backend/`) checks that each security control has a test that fails without it.
-- CI runs four jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), backend-postgres (the same tests and migrations on Postgres 16), frontend (typecheck, ESLint, unit tests, build), and security (gitleaks, pip-audit, npm audit). Pushes to main also run the end-to-end browser test.
+- CI runs five jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), backend-postgres (the same tests and migrations on Postgres 18), frontend (typecheck, ESLint, unit tests, build), docker (builds the Render image and starts it against Postgres) and security (gitleaks, pip-audit, npm audit). Pushes to main also run the end-to-end browser test.
+- Hosting: [docs/hosting.md](docs/hosting.md) puts AgentDesk on Render and Vercel, [docs/launch-checklist.md](docs/launch-checklist.md) lists what to check before inviting people, and [docs/user-guide.md](docs/user-guide.md) is for everyone using it.

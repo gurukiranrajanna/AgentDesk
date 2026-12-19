@@ -1,7 +1,7 @@
 name: CI
 
 # Runs on every pull request and on pushes to main (AD-139).
-# The backend, backend-postgres, frontend and security jobs run in parallel; each later ticket fills one in.
+# The backend, backend-postgres, frontend, docker and security jobs run in parallel; each later ticket fills one in.
 on:
   pull_request:
   push:
@@ -126,6 +126,68 @@ jobs:
         run: npm run build
 
   # Fails on a committed secret or a high-severity known vulnerability in a dependency (AD-142).
+  # AD-147: the image Render runs. Build it, migrate a fresh Postgres with it, start it the way Render does and
+  # check that it answers through the proxy secret only.
+  docker:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: agentdesk
+          POSTGRES_HOST_AUTH_METHOD: trust # a throwaway server that only this job can reach
+          POSTGRES_DB: agentdesk
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agentdesk"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the backend image
+        run: docker build -t agentdesk-api backend
+      - name: Use throwaway secrets for the container
+        run: |
+          master_key=$(python3 -c 'import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())')
+          session_secret=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
+          proxy_secret=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
+          echo "::add-mask::$master_key"
+          echo "::add-mask::$session_secret"
+          echo "::add-mask::$proxy_secret"
+          {
+            echo "AGENTDESK_MASTER_KEY=$master_key"
+            echo "AGENTDESK_SESSION_SECRET=$session_secret"
+            echo "AGENTDESK_PROXY_SECRET=$proxy_secret"
+            echo "AGENTDESK_DATABASE_URL=postgresql://agentdesk@localhost:5432/agentdesk"
+            echo "AGENTDESK_PUBLIC_URL=https://agentdesk.example.com"
+            echo "AGENTDESK_RUNNER=stub"
+            echo "PORT=10000"
+          } > container.env
+          echo "PROXY_SECRET=$proxy_secret" >> "$GITHUB_ENV"
+      - name: The image has PostgreSQL 18 backup tools
+        run: docker run --rm agentdesk-api pg_dump --version | grep -E " 18\."
+      - name: Migrations run with the image (Render's pre-deploy step)
+        run: docker run --rm --network host --env-file container.env agentdesk-api alembic upgrade head
+      - name: Start the image the way Render does
+        run: docker run -d --name api --network host --env-file container.env agentdesk-api
+      - name: It is healthy, and answers only through the proxy
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS -H "Host: agentdesk.example.com" http://127.0.0.1:10000/api/health && break
+            sleep 2
+          done
+          curl -fsS -H "Host: agentdesk.example.com" http://127.0.0.1:10000/api/health
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: agentdesk.example.com" http://127.0.0.1:10000/api/auth/status)
+          test "$code" = "403"
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: agentdesk.example.com" \
+            -H "x-agentdesk-proxy: $PROXY_SECRET" http://127.0.0.1:10000/api/auth/status)
+          test "$code" = "200"
+      - name: Show the container's log
+        if: always()
+        run: docker logs api || true
+
   security:
     runs-on: ubuntu-latest
     permissions:
