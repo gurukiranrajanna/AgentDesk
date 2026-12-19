@@ -36,8 +36,11 @@ COVERED = {
     "AD-61": ["test_slack_notify.py"],
     "AD-116": ["test_invite_api.py"],
     "AD-118": ["test_summon_log_query.py"],
+    "AD-156": ["test_discord_connection.py"],  # Discord, chosen in place of WhatsApp
+    "AD-157": ["test_discord_routing.py"],
 }
-WAITING = {"AD-62": "WhatsApp provider not chosen yet", "AD-63": "WhatsApp provider not chosen yet"}
+# WhatsApp was set aside for Discord (AD-156, AD-157). These still require tests if WhatsApp code ever appears.
+WAITING = {"AD-62": "WhatsApp set aside for Discord", "AD-63": "WhatsApp set aside for Discord"}
 
 
 def _client(app) -> TestClient:

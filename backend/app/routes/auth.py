@@ -81,6 +81,10 @@ def setup(body: OwnerSetup, request: Request, response: Response, db: Session = 
 
 
 def _limit_key(request: Request) -> str:
+    """Who is trying: their IP. Behind the Vercel proxy (AD-147) every request comes from Vercel, so its visitor IP."""
+    proxied = getattr(request.state, "client_ip", "")
+    if proxied:
+        return proxied
     return request.client.host if request.client else "local"
 
 
