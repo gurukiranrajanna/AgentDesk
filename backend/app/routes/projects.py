@@ -3,11 +3,11 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import tenancy
-from app.auth import require_owner
+from app import permissions, tenancy
+from app.auth import Membership, current_membership, require_owner
 from app.deps import get_db
 from app.errors import not_found
-from app.models import LlmKey, Project, User
+from app.models import LlmKey, Project
 from app.permissions import require
 from app.schemas import ProjectCreate, ProjectOut, ProjectUpdate
 
@@ -43,9 +43,14 @@ def read_project(project_id: int, db: Session = Depends(get_db)):
 
 
 @router.patch("/{project_id}", response_model=ProjectOut)
-def update_project(project_id: int, body: ProjectUpdate, db: Session = Depends(get_db), user: User = Depends(require_owner)):
+def update_project(
+    project_id: int, body: ProjectUpdate, db: Session = Depends(get_db), m: Membership = Depends(current_membership)
+):
+    user = m.user
     project = get_project(db, project_id)
     changes = body.model_dump(exclude_unset=True)
+    if changes.get("summons") is not None:
+        permissions.check(m, "manage_workspace")  # AD-42: it decides who outside the project reaches its agents
     if "llm_key_id" in changes:
         key_id = changes.pop("llm_key_id")
         key = db.get(LlmKey, key_id) if key_id is not None else None
