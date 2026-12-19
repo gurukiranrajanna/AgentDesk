@@ -1,4 +1,5 @@
 """Pydantic v2 request and response models."""
+import json
 from datetime import datetime
 from typing import Literal
 
@@ -135,6 +136,33 @@ class DirectoryAgent(BaseModel):
     mention: str  # @project-slug/handle
 
 
+class SummonOut(BaseModel):
+    """One agent summoned across projects, run or refused: who asked, from where, and when (AD-44)."""
+
+    id: int
+    created_at: datetime
+    outcome: str  # ran | refused
+    reason: str
+    source_project_id: int | None
+    source_project_name: str
+    target_project_id: int | None
+    target_project_name: str
+    agent_id: int | None
+    agent_mention: str  # @target-slug/handle
+    by_user: str | None  # the email of the person whose message started the work
+    by_agent: str  # the agent that handed off, as written in the source project; "" when a person asked
+    message_id: int | None
+    run_id: int | None
+
+
+class SummonPage(BaseModel):
+    """A page of the workspace's summon log, newest first (AD-118)."""
+
+    items: list[SummonOut]
+    next_before_id: int | None  # pass as before_id for the next page; None on the last page
+    timezone: str  # the time zone the from and to dates were read in
+
+
 PROVIDERS = ("anthropic",)
 
 
@@ -171,6 +199,8 @@ class MessageCreate(In):
     content: str = Field(min_length=1, max_length=20000)
     # Link the message, and the agent runs it starts, to a task (AD-119).
     task_id: int | None = Field(default=None, ge=1)
+    # AD-60: reply in a Slack thread of this project; the message is posted there too.
+    slack_thread_id: int | None = Field(default=None, ge=1)
 
 
 class MessageOut(Out):
@@ -183,6 +213,7 @@ class MessageOut(Out):
     created_at: datetime
     task_id: int | None
     approval_id: int | None
+    slack_thread_id: int | None = None  # AD-60: the message is part of a Slack thread
 
 
 class MessagePage(BaseModel):
@@ -213,6 +244,7 @@ class RunOut(Out):
     cost_usd: float
     task_id: int | None
     flow_id: int | None = None
+    workflow_run_id: int | None = None
 
 
 def _known_zone(value: str) -> str:
@@ -360,6 +392,8 @@ class ApprovalOut(Out):
     artifact_id: int | None
     created_at: datetime
     decided_at: datetime | None
+    decided_by_email: str | None = None  # AD-59
+    decided_via: str | None = None
 
 
 class ApprovalDecision(ApprovalOut):
@@ -527,3 +561,182 @@ class InviteOut(Out):
 
 class InviteAccept(In):
     token: str = Field(min_length=10, max_length=200)
+
+
+class WorkflowStepRunOut(Out):
+    """One attempt at one step of a workflow run (AD-50)."""
+
+    id: int
+    position: int
+    step_id: str
+    step_type: str
+    attempt: int
+    status: str
+    input: str
+    output: str
+    error: str
+    agent_id: int | None
+    model: str
+    tokens_in: int
+    tokens_out: int
+    cost_usd: float
+    approval_id: int | None
+    started_at: datetime
+    finished_at: datetime | None
+
+
+class WorkflowRunOut(Out):
+    id: int
+    project_id: int
+    workflow_id: int | None
+    workflow_name: str
+    status: str
+    test: bool
+    inputs: dict[str, str]
+    output: str
+    error: str
+    message_id: int | None
+    started_by_user_id: int | None
+    created_at: datetime
+    finished_at: datetime | None
+
+    @field_validator("inputs", mode="before")
+    @classmethod
+    def _inputs(cls, value):
+        return json.loads(value or "{}") if isinstance(value, str) else value
+
+
+class WorkflowRunDetail(WorkflowRunOut):
+    steps: list[WorkflowStepRunOut]
+
+
+class WorkflowRunPage(BaseModel):
+    items: list[WorkflowRunOut]
+    next_before_id: int | None
+
+
+class WorkflowOut(Out):
+    """A project's workflow (AD-117): its draft, what chat runs, and whether the two differ."""
+
+    id: int
+    project_id: int
+    name: str
+    handle: str
+    description: str
+    definition: dict
+    published_definition: dict | None
+    published_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+    @field_validator("definition", "published_definition", mode="before")
+    @classmethod
+    def _parse(cls, value: object) -> object:
+        return json.loads(value) if isinstance(value, str) else value
+
+    @computed_field
+    @property
+    def has_unpublished_changes(self) -> bool:
+        """True when the draft isn't what chat runs (never published counts)."""
+        return self.published_definition != self.definition
+
+
+class SlackStatus(Out):
+    """AD-57: whether Slack can be connected here, and the connection if there is one."""
+
+    configured: bool  # the server has the Slack app's credentials and a public address
+    connected: bool
+    status: Literal["active", "broken"] | None = None
+    team_name: str = ""
+    error: str = ""
+    connected_at: datetime | None = None
+    notify_channel_id: str | None = None  # AD-61
+    notify_channel_name: str = ""
+    can_manage: bool = False  # the caller may connect, change or disconnect it
+
+
+class SlackInstallLink(Out):
+    url: str
+
+
+class SlackChannelOut(Out):
+    """AD-58: a channel in the connected Slack workspace, and the project it's linked to, if any."""
+
+    id: str
+    name: str
+    is_private: bool
+    project_id: int | None = None
+
+
+class SlackLinkOut(Out):
+    project_id: int
+    channel_id: str
+    channel_name: str
+    # False for a private channel AgentDesk hasn't been invited to; mentions there can't reach it yet.
+    bot_in_channel: bool = True
+
+
+class SlackNotifyOut(BaseModel):
+    channel_id: str | None
+    channel_name: str
+    bot_in_channel: bool = True
+
+
+class SlackChannelChoice(In):
+    channel_id: str | None = Field(default=None, max_length=32, pattern=r"^[CG][A-Z0-9]+$")
+
+
+class DiscordStatus(Out):
+    """AD-156: whether Discord can be connected here, and the connected server if there is one."""
+
+    configured: bool  # the server has the bot's details and a public address
+    connected: bool
+    status: Literal["active", "broken"] | None = None
+    guild_id: str = ""
+    guild_name: str = ""
+    error: str = ""
+    connected_at: datetime | None = None
+    invite_url: str = ""  # Discord's page to add the bot to a server
+    can_manage: bool = False
+
+
+class DiscordServerOut(Out):
+    """A Discord server the bot has been added to, and whether another AgentDesk workspace has it."""
+
+    id: str
+    name: str
+    taken: bool = False
+
+
+class DiscordServerChoice(In):
+    guild_id: str = Field(min_length=1, max_length=32, pattern=r"^[0-9]+$")
+
+
+class DiscordChannelOut(Out):
+    id: str
+    name: str
+    project_id: int | None = None
+
+
+class DiscordLinkOut(Out):
+    project_id: int
+    channel_id: str
+    channel_name: str
+
+
+class DiscordChannelChoice(In):
+    channel_id: str | None = Field(default=None, max_length=32, pattern=r"^[0-9]+$")
+
+
+class DiscordLinkCodeOut(BaseModel):
+    """AD-157: the code a member types as /agentdesk link in Discord, and when it stops working."""
+
+    code: str
+    expires_at: datetime
+
+
+class DiscordMeOut(BaseModel):
+    """AD-157: whether the signed-in member's Discord account is linked."""
+
+    linked: bool
+    discord_username: str = ""

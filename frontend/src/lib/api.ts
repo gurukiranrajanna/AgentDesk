@@ -63,6 +63,7 @@ async function request<R>(method: string, path: string, body?: unknown): Promise
 const get = <R>(path: string) => request<R>("GET", path);
 const post = <R>(path: string, body?: unknown) => request<R>("POST", path, body ?? {});
 const patch = <R>(path: string, body: unknown) => request<R>("PATCH", path, body);
+const put = <R>(path: string, body: unknown) => request<R>("PUT", path, body);
 const del = (path: string) => request<void>("DELETE", path);
 
 function query(params: Record<string, string | number | undefined | null>): string {
@@ -83,6 +84,29 @@ export const api = {
       post<T.Me>("/api/auth/signup", { email, password, invite_token: inviteToken ?? null }),
     logout: () => post<void>("/api/auth/logout"),
     me: () => get<T.Me>("/api/auth/me"),
+  },
+  slack: {
+    status: () => get<T.SlackStatus>("/api/slack"),
+    install: () => post<{ url: string }>("/api/slack/install"),
+    disconnect: () => del("/api/slack"),
+    channels: () => get<T.SlackChannel[]>("/api/slack/channels"),
+    links: () => get<T.SlackLink[]>("/api/slack/links"),
+    link: (pid: number, channelId: string | null) =>
+      put<T.SlackLink | null>(`${p(pid)}/slack-channel`, { channel_id: channelId }),
+    setNotify: (channelId: string | null) =>
+      put<T.SlackNotify>("/api/slack/notify-channel", { channel_id: channelId }),
+  },
+  discord: {
+    status: () => get<T.DiscordStatus>("/api/discord"),
+    servers: () => get<T.DiscordServer[]>("/api/discord/servers"),
+    connect: (guildId: string) => put<T.DiscordStatus>("/api/discord/server", { guild_id: guildId }),
+    disconnect: () => del("/api/discord"),
+    channels: () => get<T.DiscordChannel[]>("/api/discord/channels"),
+    link: (pid: number, channelId: string | null) =>
+      put<T.DiscordLink | null>(`${p(pid)}/discord-channel`, { channel_id: channelId }),
+    me: () => get<T.DiscordMe>("/api/discord/me"),
+    linkCode: () => post<T.DiscordLinkCode>("/api/discord/link-code"),
+    unlinkMe: () => del("/api/discord/me"),
   },
   workspace: {
     current: () => get<T.CurrentWorkspace>("/api/workspace"),
@@ -107,6 +131,13 @@ export const api = {
     remove: (pid: number) => del(p(pid)),
     summary: (pid: number) => get<T.ProjectSummary>(`${p(pid)}/summary`),
   },
+  directory: {
+    agents: (q = "", limit = 200) => get<T.DirectoryAgent[]>(`/api/agents${query({ q: q || undefined, limit })}`),
+  },
+  audit: {
+    summons: (filters: T.SummonFilters, beforeId?: number | null) =>
+      get<T.SummonPage>(`/api/audit/summons${query({ ...filters, before_id: beforeId })}`),
+  },
   agents: {
     list: (pid: number) => get<T.Agent[]>(`${p(pid)}/agents`),
     create: (pid: number, body: Pick<T.Agent, "name" | "handle" | "colour" | "system_prompt">) =>
@@ -127,8 +158,12 @@ export const api = {
   messages: {
     list: (pid: number, before?: number, limit = 50) =>
       get<T.MessagePage>(`${p(pid)}/messages${query({ before, limit })}`),
-    send: (pid: number, content: string, taskId?: number) =>
-      post<T.Message>(`${p(pid)}/messages`, { content, task_id: taskId ?? null }),
+    send: (pid: number, content: string, taskId?: number, slackThreadId?: number) =>
+      post<T.Message>(`${p(pid)}/messages`, {
+        content,
+        task_id: taskId ?? null,
+        ...(slackThreadId ? { slack_thread_id: slackThreadId } : {}),
+      }),
     streamUrl: (pid: number, messageId: number) => `${p(pid)}/messages/${messageId}/stream`,
   },
   runs: {
@@ -169,6 +204,23 @@ export const api = {
       get<T.Approval[]>(`${p(pid)}/approvals${query({ status })}`),
     approve: (id: number) => post<T.Approval>(`/api/approvals/${id}/approve`),
     reject: (id: number) => post<T.Approval>(`/api/approvals/${id}/reject`),
+  },
+  workflows: {
+    list: (pid: number) => get<T.Workflow[]>(`${p(pid)}/workflows`),
+    get: (id: number) => get<T.Workflow>(`/api/workflows/${id}`),
+    create: (pid: number, body: { name: string; description?: string; definition?: T.WorkflowDefinition }) =>
+      post<T.Workflow>(`${p(pid)}/workflows`, body),
+    update: (id: number, body: Partial<Pick<T.Workflow, "name" | "description" | "definition">>) =>
+      patch<T.Workflow>(`/api/workflows/${id}`, body),
+    remove: (id: number) => del(`/api/workflows/${id}`),
+    publish: (id: number) => post<T.Workflow>(`/api/workflows/${id}/publish`),
+    testRun: (id: number, inputs: Record<string, string>) => post<T.WorkflowRunDetail>(`/api/workflows/${id}/test-run`, { inputs }),
+  },
+  workflowRuns: {
+    list: (pid: number, params: { workflow_id?: number; before_id?: number } = {}) =>
+      get<T.WorkflowRunPage>(`${p(pid)}/workflow-runs${query({ workflow_id: params.workflow_id?.toString(), before_id: params.before_id?.toString() })}`),
+    get: (id: number) => get<T.WorkflowRunDetail>(`/api/workflow-runs/${id}`),
+    retry: (id: number) => post<T.WorkflowRun>(`/api/workflow-runs/${id}/retry`),
   },
   flows: {
     list: (pid: number, includeUnavailable = false) =>

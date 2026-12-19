@@ -10,15 +10,18 @@ from sqlalchemy.orm import Session
 from app import approvals, flows, memory, owner_settings, tenancy, untrusted
 from app.chat import summons
 from app.chat.events import MessageStream
+from app.chat.mentions import project_slug
 from app.chat.routing import AgentTarget, FlowTarget, Target, UnknownTarget, route
 from app.config import Settings
 from app.crypto import KeyCipher
+from app.discord import sync as discord_sync
 from app.flow_client import FlowCallError, call_webhook
 from app.keys import key_for_project
 from app.models import Agent, Artifact, Flow, Message, Project, Run, utcnow
 from app.redact import redact
 from app.runners import RunnerError, RunRequest, Turn, Usage
 from app.runners.factory import RunnerFactory
+from app.slack import sync as slack_sync
 from app.templates import TEAM_RULES
 from app.usage import record_usage, spend_today_micros
 
@@ -42,6 +45,7 @@ class ChatService:
     flow_transport: object | None = None  # AD-30: an httpx transport; None means the real network
     # AD-42: the workspace role of the person whose message started this work; summons check it.
     requester_role: str | None = None
+    requester_user_id: int | None = None  # AD-44: named in the summon log
 
     def emit(self, name: str, data: dict) -> None:
         if self.stream is not None:
@@ -54,6 +58,7 @@ class ChatService:
             return
         project = self.db.get(Project, message.project_id)
         self.task_id = message.task_id  # AD-119: runs and replies for this message belong to its task
+        self.requester_user_id = message.user_id
         self.requester_role = summons.requester_role(self.db, project, message.user_id)
         memory.save_from_message(self.db, message)  # AD-24
         queue: deque[tuple[Message, Agent | str, int]] = deque()
@@ -86,7 +91,7 @@ class ChatService:
                 names = ", ".join(t.mention.text for t in handoffs)
                 self.system_message(
                     project.id,
-                    f"@{agent.handle} handed off to {names}, but handoffs stop at depth {MAX_DEPTH}. "
+                    f"{self._name(agent, project.id)} handed off to {names}, but handoffs stop at depth {MAX_DEPTH}. "
                     "Reply to carry on.",
                 )
                 continue
@@ -102,6 +107,7 @@ class ChatService:
                 reason = summons.refusal(self.db, project, target.agent, self.requester_role)
                 if reason is not None:
                     refused.append(reason)
+                    summons.record(self.db, project, target.agent, trigger, self.requester_user_id, "refused", reason)
                     continue
                 queue.append((trigger, target.agent, depth))
             elif isinstance(target, FlowTarget):
@@ -129,6 +135,9 @@ class ChatService:
             started_at=utcnow(),
         )
         self.db.add(run)
+        self.db.flush()
+        source = self.db.get(Project, trigger.project_id)
+        summons.record(self.db, source, agent, trigger, self.requester_user_id, "ran", run_id=run.id)  # AD-44
         self.db.commit()
         self.emit("run", {"run_id": run.id, "agent_id": agent.id, "handle": agent.handle, "depth": depth})
 
@@ -137,10 +146,12 @@ class ChatService:
             self.capped = True
             return self._fail(run, agent, over_cap)
 
+        # AD-43: a summoned agent works for its own project (its key, memory and rules) but answers in the
+        # thread that summoned it.
         project = self.db.get(Project, agent.project_id)
         key = key_for_project(self.db, project)
         if key is None:
-            return self._fail(run, agent, NO_KEY)
+            return self._fail(run, agent, NO_KEY, trigger.project_id)
         api_key = self.cipher.decrypt(key.encrypted_key)
 
         def tokens(text: str) -> None:
@@ -153,12 +164,12 @@ class ChatService:
         except RunnerError as exc:
             if exc.usage is not None:  # a refusal is still billed
                 self._charge(run, key.id, exc.model, exc.usage)
-            return self._fail(run, agent, exc.message)
+            return self._fail(run, agent, exc.message, trigger.project_id)
 
         self._charge(run, key.id, result.model, result.usage)
         text = redact(result.text, [api_key])
         reply = Message(
-            project_id=agent.project_id, sender_type="agent", agent_id=agent.id, content=text, task_id=self.task_id
+            project_id=trigger.project_id, sender_type="agent", agent_id=agent.id, content=text, task_id=self.task_id
         )
         self.db.add(reply)
         self.db.flush()
@@ -185,7 +196,62 @@ class ChatService:
         self.db.add(run)
         self.db.commit()
         self.emit("run", {"run_id": run.id, "agent_id": None, "handle": f"flow:{name}", "depth": depth})
+        from app.workflows import store
+
+        workflow = store.published(self.db, trigger.project_id, name)
+        if workflow is not None:
+            return self._start_workflow(run, trigger, workflow)  # AD-117: the project's own workflow
         return self._call_flow(run, trigger, name, approved=False)
+
+    def _start_workflow(self, run: Run, trigger: Message, workflow) -> Message | None:
+        """AD-117: run a published workflow from chat, with inputs read from the message like a flow's."""
+        from app.workflows.definition import load
+        from app.workflows.engine import Engine, InputError
+        from app.workflows.steps import executors
+
+        definition = load(workflow.published_definition)
+        try:
+            specs = [i.model_dump() for i in definition.inputs]
+            inputs = flows.read_named_inputs(workflow.name, specs, trigger.content)
+            engine = Engine(self.db, executors(self.runner_factory, self.cipher, self.defaults, self.flow_transport))
+            workflow_run = engine.start(
+                self.db.get(Project, trigger.project_id), definition, inputs, name=workflow.name,
+                workflow_id=workflow.id, message_id=trigger.id, user_id=self.requester_user_id,
+            )
+        except flows.FlowUnavailable as exc:
+            return self._fail_flow(run, workflow.name, exc.reason)
+        except InputError as exc:
+            return self._fail_flow(run, workflow.name, str(exc))
+        run.workflow_run_id = workflow_run.id
+        self.db.commit()
+        return self.workflow_outcome(run, workflow_run)
+
+    def workflow_outcome(self, run: Run, workflow_run) -> Message | None:
+        """Show where a workflow started from chat stands: its result, its error, or that it waits."""
+        name = workflow_run.workflow_name
+        if workflow_run.status == "failed":
+            return self._fail_flow(run, name, workflow_run.error)
+        if workflow_run.status != "done":
+            run.status = "queued"  # waiting for the owner, like a paused flow (AD-76)
+            run.finished_at = None
+            self.db.commit()
+            self.emit("run_done", {"run_id": run.id, "status": "queued", "reply_message_id": None, "error": ""})
+            return None
+        reply = Message(
+            project_id=run.message.project_id, sender_type="system",
+            content=f"@flow:{name} finished:\n\n{workflow_run.output}", task_id=run.task_id,
+        )
+        self.db.add(reply)
+        self.db.flush()
+        run.reply_message_id = reply.id
+        run.output = workflow_run.output
+        run.error = ""
+        run.status = "done"
+        run.finished_at = utcnow()
+        self.db.commit()
+        self.emit("run_done", {"run_id": run.id, "status": "done", "reply_message_id": reply.id, "error": ""})
+        self.emit_message(reply)
+        return reply
 
     def resume_flow(self, run_id: int) -> Message | None:
         """AD-76: the owner approved a paused flow run; check it again and call it."""
@@ -289,30 +355,18 @@ class ChatService:
         if not asks:
             return
         for what in asks:
-            approval = approvals.request(self.db, agent.project_id, what, agent_id=agent.id, run_id=run.id)
+            approval = approvals.request(self.db, reply.project_id, what, agent_id=agent.id, run_id=run.id)
             self.db.commit()
             self.emit("approval", {"id": approval.id, "project_id": approval.project_id,
                                    "description": approval.description, "agent_id": agent.id})
             self.system_message(
-                agent.project_id, f"@{agent.handle} asks for your approval: {what}", approval_id=approval.id
+                reply.project_id, f"{self._name(agent, reply.project_id)} asks for your approval: {what}",
+                approval_id=approval.id,
             )
 
     def cap_message(self) -> str | None:
         """AD-80: a message to show when today's spend has reached the daily cap, else None."""
-        if self.defaults is None:
-            return None
-        current = owner_settings.load(self.db, self.defaults)
-        cap = current.cap_micros
-        if cap is None:
-            return None
-        spent = spend_today_micros(self.db, current.timezone)
-        if spent < cap:
-            return None
-        return (
-            f"Today's spend of ${spent / 1_000_000:.2f} has reached the daily cap of "
-            f"${cap / 1_000_000:.2f}, so new agent runs are paused until tomorrow "
-            f"({current.timezone}). Raise the cap in Settings to carry on today."
-        )
+        return daily_cap_message(self.db, self.defaults)
 
     def _charge(self, run: Run, key_id: int, model: str, usage: Usage) -> None:
         """AD-85: put the call's tokens and cost on the run, and log it for the daily cap (AD-73)."""
@@ -327,16 +381,24 @@ class ChatService:
             "id": message.id, "project_id": message.project_id, "sender_type": message.sender_type,
             "agent_id": message.agent_id, "content": message.content, "created_at": message.created_at.isoformat(),
             "task_id": message.task_id, "approval_id": message.approval_id,
+            "slack_thread_id": message.slack_thread_id,
         })
 
-    def _fail(self, run: Run, agent: Agent, error: str) -> None:
+    def _fail(self, run: Run, agent: Agent, error: str, where: int | None = None) -> None:
         run.status = "failed"
         run.error = error
         run.finished_at = utcnow()
         self.db.commit()
         self.emit("run_done", {"run_id": run.id, "status": "failed", "reply_message_id": None, "error": error})
-        self.system_message(agent.project_id, f"@{agent.handle} could not reply: {error}")
+        where = agent.project_id if where is None else where
+        self.system_message(where, f"{self._name(agent, where)} could not reply: {error}")
         return None
+
+    def _name(self, agent: Agent, seen_from: int) -> str:
+        """@handle inside the agent's own project, @project/handle anywhere else (AD-43)."""
+        if agent.project_id == seen_from:
+            return f"@{agent.handle}"
+        return f"@{project_slug(self.db.get(Project, agent.project_id).name)}/{agent.handle}"
 
     def system_message(self, project_id: int, content: str, approval_id: int | None = None) -> Message:
         message = Message(project_id=project_id, sender_type="system", content=content, approval_id=approval_id)
@@ -347,17 +409,35 @@ class ChatService:
 
     def _request(self, trigger: Message, agent: Agent, project: Project) -> RunRequest:
         frame = f"You are {agent.name} (@{agent.handle}) in the AgentDesk project \"{project.name}\"."
+        summoned = trigger.project_id != project.id
+        if summoned:
+            source = self.db.get(Project, trigger.project_id)
+            frame += (
+                f" You have been summoned into the project \"{source.name}\" for one request. You see only that "
+                "request, not the rest of its chat. Your reply is posted there."
+            )
         system = "\n\n".join(p for p in (frame, agent.system_prompt.strip()) if p)
         if TEAM_RULES not in system:
             system += "\n\n" + TEAM_RULES
         system += "\n\n" + approvals.HOW_TO_ASK
         system += "\n\n" + untrusted.RULES  # AD-76
         system += "\n\n" + memory.prompt_section(self.db, project.id)
+        if summoned:
+            # AD-43: only the summon itself crosses over: no earlier chat, no task documents from the other project.
+            return RunRequest(system=system, turns=[Turn("user", self._summon_text(trigger))])
         turns = self._turns(trigger, agent)
         documents = self._task_documents()
         if documents and turns and turns[-1].role == "user":
             turns[-1] = Turn("user", turns[-1].content + "\n\n" + documents)
         return RunRequest(system=system, turns=turns)
+
+    def _summon_text(self, trigger: Message) -> str:
+        if trigger.sender_type == "agent" and trigger.agent is not None:
+            who = self._name(trigger.agent, trigger.project_id)
+        else:
+            who = "The owner"
+        source = self.db.get(Project, trigger.project_id)
+        return f"{who} in {source.name} asks:\n\n{trigger.content}"
 
     def _task_documents(self) -> str:
         """AD-76: the current version of each artifact on this message's task, as untrusted data."""
@@ -405,7 +485,8 @@ class ChatService:
             elif m.sender_type == "agent" and m.agent_id == agent.id:
                 role, text = "assistant", m.content
             elif m.sender_type == "agent":
-                role, text = "user", f"@{m.agent.handle if m.agent else 'agent'}: {m.content}"
+                name = self._name(m.agent, trigger.project_id) if m.agent else "@agent"
+                role, text = "user", f"{name}: {m.content}"
             else:
                 role, text = "user", f"Owner: {m.content}"
             if turns and turns[-1].role == role:
@@ -415,6 +496,27 @@ class ChatService:
         while turns and turns[0].role != "user":
             turns.pop(0)
         return turns
+
+
+def daily_cap_message(db: Session, defaults: "Settings | None") -> str | None:
+    """AD-80: a message to show when today's spend has reached the daily cap, else None.
+
+    Shared by chat and workflow agent steps (AD-48), which draw on the same cap.
+    """
+    if defaults is None:
+        return None
+    current = owner_settings.load(db, defaults)
+    cap = current.cap_micros
+    if cap is None:
+        return None
+    spent = spend_today_micros(db, current.timezone)
+    if spent < cap:
+        return None
+    return (
+        f"Today's spend of ${spent / 1_000_000:.2f} has reached the daily cap of "
+        f"${cap / 1_000_000:.2f}, so new agent runs are paused until tomorrow "
+        f"({current.timezone}). Raise the cap in Settings to carry on today."
+    )
 
 
 _HANDOFF_LINE = re.compile(r"^\s*(@\S+(?:\s+@\S+)*)", re.MULTILINE)
@@ -438,13 +540,24 @@ def resume_flow(state, run_id: int) -> None:
 def dispatch(state, message_id: int) -> None:
     """Background entry point: a fresh session per posted message."""
     stream = state.streams.open(message_id)
+    slots = getattr(state, "chat_slots", None)  # AD-66: at most chat_workers messages answered at once
+    if slots is not None:
+        slots.acquire()
     try:
         with state.db.SessionLocal() as db:
             tenancy.bind_to_message(db, message_id)  # AD-38: agents only see their own workspace
+            in_slack = slack_sync.follow_thread(db, message_id)  # AD-58: replies join the Slack thread
+            in_discord = discord_sync.follow_request(db, message_id)  # AD-157: replies go back to Discord
             ChatService(
                 db, state.runner_factory, state.cipher,
                 max_steps=state.settings.max_steps_per_message, stream=stream, defaults=state.settings,
                 flow_transport=getattr(state, "flow_transport", None),
             ).handle(message_id)
+        if in_slack:
+            slack_sync.after_dispatch(state, message_id)
+        if in_discord:
+            discord_sync.after_dispatch(state, message_id)
     finally:
+        if slots is not None:
+            slots.release()
         stream.close()
