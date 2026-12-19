@@ -5,15 +5,9 @@ import type { FlowInput, WorkflowRunDetail } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Badge, ErrorNote } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
-import { isActive, latestAttempts, runStatusText, stepStatusText } from "./runs";
+import { isActive, runStatusText } from "./runs";
+import { statusClass, StepResults } from "./StepResults";
 
-const statusClass: Record<string, string> = {
-  done: "bg-success/15 text-success",
-  failed: "bg-destructive/15 text-destructive",
-  waiting: "bg-warning/15 text-warning",
-  running: "",
-};
 
 /**
  * Test run (AD-55): run the draft with sample inputs and see what each step gave back. The builder marks the
@@ -87,23 +81,7 @@ export function TestRunPanel({
             </p>
           )}
           {run.status === "failed" && run.error && <p className="text-sm text-destructive">{run.error}</p>}
-          <ol aria-label="Step results" className="space-y-2">
-            {latestAttempts(run).map((s) => (
-              <li
-                key={s.position}
-                aria-label={stepNames[s.step_id] ?? s.step_id}
-                className={cn("rounded-md border p-2 text-xs", s.status === "failed" ? "border-destructive" : "border-border")}
-              >
-                <div className="flex items-center gap-2">
-                  <span className="font-medium">{stepNames[s.step_id] ?? s.step_id}</span>
-                  <Badge className={statusClass[s.status]}>{stepStatusText[s.status]}</Badge>
-                  {s.attempt > 1 && <span className="text-muted-foreground">try {s.attempt}</span>}
-                </div>
-                {s.error && <p className="mt-1 text-destructive">{s.error}</p>}
-                {s.output && <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px]">{s.output}</pre>}
-              </li>
-            ))}
-          </ol>
+          <StepResults run={run} stepNames={stepNames} />
           {run.status === "done" && run.output && (
             <div>
               <p className="text-xs font-medium">Final output</p>

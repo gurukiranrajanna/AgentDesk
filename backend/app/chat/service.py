@@ -14,12 +14,14 @@ from app.chat.mentions import project_slug
 from app.chat.routing import AgentTarget, FlowTarget, Target, UnknownTarget, route
 from app.config import Settings
 from app.crypto import KeyCipher
+from app.discord import sync as discord_sync
 from app.flow_client import FlowCallError, call_webhook
 from app.keys import key_for_project
 from app.models import Agent, Artifact, Flow, Message, Project, Run, utcnow
 from app.redact import redact
 from app.runners import RunnerError, RunRequest, Turn, Usage
 from app.runners.factory import RunnerFactory
+from app.slack import sync as slack_sync
 from app.templates import TEAM_RULES
 from app.usage import record_usage, spend_today_micros
 
@@ -379,6 +381,7 @@ class ChatService:
             "id": message.id, "project_id": message.project_id, "sender_type": message.sender_type,
             "agent_id": message.agent_id, "content": message.content, "created_at": message.created_at.isoformat(),
             "task_id": message.task_id, "approval_id": message.approval_id,
+            "slack_thread_id": message.slack_thread_id,
         })
 
     def _fail(self, run: Run, agent: Agent, error: str, where: int | None = None) -> None:
@@ -537,13 +540,24 @@ def resume_flow(state, run_id: int) -> None:
 def dispatch(state, message_id: int) -> None:
     """Background entry point: a fresh session per posted message."""
     stream = state.streams.open(message_id)
+    slots = getattr(state, "chat_slots", None)  # AD-66: at most chat_workers messages answered at once
+    if slots is not None:
+        slots.acquire()
     try:
         with state.db.SessionLocal() as db:
             tenancy.bind_to_message(db, message_id)  # AD-38: agents only see their own workspace
+            in_slack = slack_sync.follow_thread(db, message_id)  # AD-58: replies join the Slack thread
+            in_discord = discord_sync.follow_request(db, message_id)  # AD-157: replies go back to Discord
             ChatService(
                 db, state.runner_factory, state.cipher,
                 max_steps=state.settings.max_steps_per_message, stream=stream, defaults=state.settings,
                 flow_transport=getattr(state, "flow_transport", None),
             ).handle(message_id)
+        if in_slack:
+            slack_sync.after_dispatch(state, message_id)
+        if in_discord:
+            discord_sync.after_dispatch(state, message_id)
     finally:
+        if slots is not None:
+            slots.release()
         stream.close()
