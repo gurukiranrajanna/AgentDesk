@@ -41,3 +41,8 @@ export const flow = (over: Partial<T.Flow> = {}): T.Flow => ({
   description: "Open a GitHub issue", inputs: [{ name: "title", description: "", required: true }], enabled: true,
   needs_approval: true, send_board: false, runnable: true, problem: "", created_at: at, ...over,
 });
+
+export const workflow = (over: Partial<T.Workflow> = {}): T.Workflow => ({
+  id: 5, project_id: 1, name: "digest", handle: "@flow:digest", description: "", definition: { inputs: [], steps: [] },
+  published_definition: null, published_at: null, has_unpublished_changes: true, created_at: at, updated_at: at, ...over,
+});

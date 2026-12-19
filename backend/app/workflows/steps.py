@@ -152,7 +152,7 @@ def retry_run(state, run_id: int) -> None:
         tenancy.bind_to_workflow_run(db, run_id)
         run = db.get(WorkflowRun, run_id)
         if run is not None and run.status == "running":
-            engine_for(db, state).advance(run)
+            report_to_chat(db, state, engine_for(db, state).advance(run))
 
 
 def resume_after_approval(state, step_run_id: int, approved: bool) -> None:
@@ -162,4 +162,17 @@ def resume_after_approval(state, step_run_id: int, approved: bool) -> None:
         if record is None:
             return
         tenancy.bind_to_workflow_run(db, record.run_id)
-        engine_for(db, state).resume(record, approved)
+        report_to_chat(db, state, engine_for(db, state).resume(record, approved))
+
+
+def report_to_chat(db, state, workflow_run: WorkflowRun) -> None:
+    """AD-117: a workflow started from chat that finished later (after an approval or a retry) says so there."""
+    from app.chat.service import ChatService
+    from app.models import Run
+
+    chat_run = db.scalar(select(Run).where(Run.workflow_run_id == workflow_run.id))
+    if chat_run is None or workflow_run.status == "waiting":
+        return
+    service = ChatService(db, state.runner_factory, state.cipher, defaults=state.settings)
+    service.task_id = chat_run.task_id
+    service.workflow_outcome(chat_run, workflow_run)
