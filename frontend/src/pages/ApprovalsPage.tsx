@@ -29,7 +29,7 @@ export function ApprovalsPage() {
   const waiting = sorted.filter((a) => a.status === "pending").length;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-6">
+    <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
       <div>
         <h1 className="text-2xl font-semibold">Approvals</h1>
         {approvals.isSuccess && (

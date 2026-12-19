@@ -25,6 +25,7 @@ BOB = {"email": "bob@example.com", "password": "bob has a long password"}
 # A body each write route accepts, so the sweep reaches the workspace check and not validation.
 BODIES = {
     ("PUT", "/api/projects/{project_id}/slack-channel"): {"channel_id": None},
+    ("PUT", "/api/projects/{project_id}/discord-channel"): {"channel_id": None},
     ("PATCH", "/api/projects/{project_id}"): {"name": "Taken"},
     ("POST", "/api/projects/{project_id}/agents"): {"name": "Spy", "handle": "spy"},
     ("PATCH", "/api/projects/{project_id}/agents/{agent_id}"): {"name": "Taken"},
