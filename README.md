@@ -4,32 +4,23 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-146-vercel-frontend`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-65-launch-docs`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-146: deploy the frontend to Vercel**
+**AD-65: launch checklist and docs**
 
-Before: the frontend ran only on a laptop, through Vite's dev server.
+Before: setting up a hosted AgentDesk meant piecing it together from each branch's notes, and there was no guide for the people using it.
 
-After: Vercel builds the frontend from `frontend/`, serves it, and forwards every `/api` call to the Render backend (AD-147). To the browser, AgentDesk is one https address, so sign-in cookies and CSRF protection work as they do on a laptop.
+After: three guides cover launch from start to finish, so a new person can set up an account and get going from the docs alone.
 
-- **Setup file:** `frontend/vercel.json` builds with `npm run build` and serves `dist/`. Any page path goes to the app, so links like `/settings/connections` open directly.
-- **The backend's address is a setting:** Vercel forwards `/api/...` to `AGENTDESK_API_URL`, so moving the backend means changing one setting, not the code.
-- **No secrets in the frontend:** the proxy secret is read by Vercel at request time and added to each forwarded request. It never goes into the JavaScript people download.
-- **Security headers:** pages get the same content security policy and headers as the backend sends, plus HSTS.
-- **No cached answers:** every `/api` answer says `Cache-Control: no-store`, so neither browsers nor Vercel's CDN keep a copy of anyone's data.
-- **Previews:** Vercel builds a preview of each pull request. With the two settings also set for Preview, previews talk to the real backend and its data. Vercel doesn't build pull requests from forks until you approve them.
-- **Tests:** `backend/tests/test_deploy_config.py` checks that `vercel.json`, `render.yaml` and the backend agree: the forwarding rule, the proxy header, the security headers and the Render settings.
-
-Deploy the frontend (once, after the backend):
-
-1. In Vercel, add a project from this repository and set its Root Directory to `frontend`. Vercel reads `frontend/vercel.json`.
-2. Under Settings > Environment Variables, add `AGENTDESK_API_URL` (the Render address, such as `https://agentdesk-api.onrender.com`, with no slash at the end) and `AGENTDESK_PROXY_SECRET` (the same value as on Render). Tick Production, and Preview if you want previews to work.
-3. Deploy. Vercel builds every push to `main` into production.
-4. If the Vercel address differs from the `AGENTDESK_PUBLIC_URL` you gave Render, change it in Render to match. Slack's and Discord's setup use that same address.
+- **[Hosting AgentDesk](docs/hosting.md):** what it costs, the two secrets to make, the Render and Vercel steps, creating the owner account, inviting the team, Slack and Discord, and backups.
+- **[Using AgentDesk](docs/user-guide.md):** for everyone on the team: getting in with an invite, projects and agents, @ mentions and summons, tasks, approvals, workflows, roles, Slack, Discord and spending.
+- **[Launch checklist](docs/launch-checklist.md):** the things to tick off before inviting people, including creating the owner account straight away and testing a restore.
+- **First-run page:** the owner sign-up no longer says "for this computer", since a hosted AgentDesk isn't on one.
+- **Tests:** `backend/tests/test_docs.py` checks that the guides link only to files that exist, name every value Render and Vercel ask for, name only addresses the backend really serves, and are linked from this README.
 
 ## Built so far
 
@@ -191,6 +182,7 @@ V2, sprint 6 (Mobile and launch):
 7. AD-157: /agentdesk ask in Discord reaches the same agents as the web, with replies back in Discord.
 8. AD-147: the backend deploys to Render as an always-on Docker service with Postgres, after CI passes.
 9. AD-146: the frontend deploys to Vercel and forwards /api to the Render backend with the proxy secret.
+10. AD-65: a hosting guide, a user guide and a launch checklist in docs/.
 
 ## Run it
 
@@ -247,4 +239,5 @@ Before the first `npm run e2e`, run `npx playwright install chromium`. The test 
 - `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
 - `TESTING.md` maps each testing ticket to its tests.
 - `python scripts/check_security_tests.py` (in `backend/`) checks that each security control has a test that fails without it.
-- CI runs four jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), backend-postgres (the same tests and migrations on Postgres 16), frontend (typecheck, ESLint, unit tests, build), and security (gitleaks, pip-audit, npm audit). Pushes to main also run the end-to-end browser test.
+- CI runs five jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), backend-postgres (the same tests and migrations on Postgres 18), frontend (typecheck, ESLint, unit tests, build), docker (builds the Render image and starts it against Postgres) and security (gitleaks, pip-audit, npm audit). Pushes to main also run the end-to-end browser test.
+- Hosting: [docs/hosting.md](docs/hosting.md) puts AgentDesk on Render and Vercel, [docs/launch-checklist.md](docs/launch-checklist.md) lists what to check before inviting people, and [docs/user-guide.md](docs/user-guide.md) is for everyone using it.
