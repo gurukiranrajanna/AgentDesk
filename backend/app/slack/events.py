@@ -86,22 +86,71 @@ def tell(state, db: Session, install: SlackInstall, channel: str, user: str, tex
             log.info("Slack note not shown: %s", exc.code)
 
 
+# Plain messages that are people writing: no edits, deletions, joins or bot posts (AD-60).
+PEOPLE_SUBTYPES = (None, "thread_broadcast", "file_share")
+
+
 def handle(state, payload: dict) -> int | None:
     """Handle one event from Slack's Events API. Returns the chat message it made, if it made one."""
     event = payload.get("event") or {}
-    if event.get("type") != "app_mention":
+    kind = event.get("type")
+    if kind not in ("app_mention", "message"):
         return None
     with state.db.SessionLocal() as db:
         install = install_for_team(db, str(payload.get("team_id") or ""))
         if install is None or install.status != "active":
             return None
-        message_id = _mention(state, db, install, event)
+        if kind == "app_mention":
+            message_id = _mention(state, db, install, event)
+        else:
+            message_id = _thread_reply(state, db, install, event)
     if message_id is not None:
         from app.chat.service import dispatch
 
         state.streams.open(message_id)
         dispatch(state, message_id)  # answers it and posts the replies to the thread
     return message_id
+
+
+def _thread_reply(state, db: Session, install: SlackInstall, event: dict) -> int | None:
+    """AD-60: a reply in a thread AgentDesk is part of goes into the project's chat, mention or not.
+
+    A reply that mentions @AgentDesk also arrives as an app_mention, which handles it; this skips it so it
+    isn't added twice. Replies from people who aren't members stay in Slack, without a note each time.
+    """
+    if event.get("subtype") not in PEOPLE_SUBTYPES or event.get("bot_id") or not event.get("user"):
+        return None
+    if event.get("user") == install.bot_user_id or f"<@{install.bot_user_id}>" in str(event.get("text") or ""):
+        return None
+    ts, thread_ts = str(event.get("ts") or ""), event.get("thread_ts")
+    if not thread_ts or thread_ts == ts:
+        return None  # not a thread reply: the channel itself is only heard through mentions
+    thread = db.scalar(select(SlackThread).where(
+        SlackThread.install_id == install.id, SlackThread.channel_id == str(event.get("channel") or ""),
+        SlackThread.thread_ts == str(thread_ts),
+    ).execution_options(unscoped=True))
+    if thread is None:
+        return None
+    user = member_for(state, db, install, str(event["user"]))
+    if user is None:
+        return None
+    tenancy.bind(db, user.id, install.workspace_id)
+    return _add(db, thread, user.id, from_slack(str(event.get("text") or ""), install.bot_user_id), ts)
+
+
+def _add(db: Session, thread: SlackThread, user_id: int, content: str, ts: str) -> int | None:
+    """The Slack message as the member's message in the thread's project, once."""
+    if not content.strip():
+        return None
+    if db.scalar(select(Message.id).where(Message.slack_thread_id == thread.id, Message.slack_ts == ts)):
+        return None  # already in the chat
+    message = Message(
+        project_id=thread.project_id, sender_type="user", content=content[:20000], user_id=user_id,
+        slack_thread_id=thread.id, slack_ts=ts,
+    )
+    db.add(message)
+    db.commit()
+    return message.id
 
 
 def _mention(state, db: Session, install: SlackInstall, event: dict) -> int | None:
@@ -136,12 +185,4 @@ def _mention(state, db: Session, install: SlackInstall, event: dict) -> int | No
         thread = SlackThread(install_id=install.id, project_id=link.project_id, channel_id=channel, thread_ts=thread_ts)
         db.add(thread)
         db.flush()
-    elif db.scalar(select(Message.id).where(Message.slack_thread_id == thread.id, Message.slack_ts == ts)):
-        return None  # already in the chat
-    message = Message(
-        project_id=thread.project_id, sender_type="user", content=content, user_id=user.id,
-        slack_thread_id=thread.id, slack_ts=ts,
-    )
-    db.add(message)
-    db.commit()
-    return message.id
+    return _add(db, thread, user.id, content, ts)

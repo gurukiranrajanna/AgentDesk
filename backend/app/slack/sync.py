@@ -85,6 +85,11 @@ def card_blocks(db: Session, message: Message, text: str) -> list[dict] | None:
     approval = db.get(Approval, message.approval_id) if message.approval_id else None
     if approval is None or message.sender_type != "system":
         return None
+    return approval_blocks(approval, text)
+
+
+def approval_blocks(approval: Approval, text: str) -> list[dict]:
+    """The request's text, then its buttons while pending, or who decided it and where."""
     blocks: list[dict] = [{"type": "section", "text": {"type": "mrkdwn", "text": text}}]
     if approval.status == "pending":
         value = str(approval.id)
@@ -150,7 +155,14 @@ def after_dispatch(state, message_id: int) -> None:
 
 
 def refresh_card(state, approval_id: int) -> None:
-    """Once an approval is decided, its card in Slack loses its buttons and says who decided (AD-59)."""
+    """Once an approval is decided, its posts in Slack lose their buttons and say who decided (AD-59, AD-61)."""
+    _refresh_thread_card(state, approval_id)
+    from app.slack.notify import refresh_post  # notify builds on this module
+
+    refresh_post(state, approval_id)
+
+
+def _refresh_thread_card(state, approval_id: int) -> None:
     with state.db.SessionLocal() as db:
         card = db.scalar(select(Message).where(
             Message.approval_id == approval_id, Message.sender_type == "system", Message.slack_thread_id.is_not(None)
