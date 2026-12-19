@@ -9,6 +9,9 @@ export const keys = {
   artifact: (pid: number, id: number) => ["project", pid, "artifacts", id] as const,
   workflows: (pid: number) => ["project", pid, "workflows"] as const,
   workflow: (pid: number, id: number) => ["project", pid, "workflows", id] as const,
+  workflowRuns: (pid: number) => ["project", pid, "workflow-runs"] as const,
+  workflowRun: (pid: number, id: number) => ["project", pid, "workflow-runs", id] as const,
+  workflowRunList: (pid: number, workflowId: number) => ["project", pid, "workflow-runs", { workflowId }] as const,
 };
 
 export function useProjectId(): number {

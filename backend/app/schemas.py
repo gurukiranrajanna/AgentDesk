@@ -199,6 +199,8 @@ class MessageCreate(In):
     content: str = Field(min_length=1, max_length=20000)
     # Link the message, and the agent runs it starts, to a task (AD-119).
     task_id: int | None = Field(default=None, ge=1)
+    # AD-60: reply in a Slack thread of this project; the message is posted there too.
+    slack_thread_id: int | None = Field(default=None, ge=1)
 
 
 class MessageOut(Out):
@@ -211,6 +213,7 @@ class MessageOut(Out):
     created_at: datetime
     task_id: int | None
     approval_id: int | None
+    slack_thread_id: int | None = None  # AD-60: the message is part of a Slack thread
 
 
 class MessagePage(BaseModel):
@@ -389,6 +392,8 @@ class ApprovalOut(Out):
     artifact_id: int | None
     created_at: datetime
     decided_at: datetime | None
+    decided_by_email: str | None = None  # AD-59
+    decided_via: str | None = None
 
 
 class ApprovalDecision(ApprovalOut):
@@ -634,3 +639,104 @@ class WorkflowOut(Out):
     def has_unpublished_changes(self) -> bool:
         """True when the draft isn't what chat runs (never published counts)."""
         return self.published_definition != self.definition
+
+
+class SlackStatus(Out):
+    """AD-57: whether Slack can be connected here, and the connection if there is one."""
+
+    configured: bool  # the server has the Slack app's credentials and a public address
+    connected: bool
+    status: Literal["active", "broken"] | None = None
+    team_name: str = ""
+    error: str = ""
+    connected_at: datetime | None = None
+    notify_channel_id: str | None = None  # AD-61
+    notify_channel_name: str = ""
+    can_manage: bool = False  # the caller may connect, change or disconnect it
+
+
+class SlackInstallLink(Out):
+    url: str
+
+
+class SlackChannelOut(Out):
+    """AD-58: a channel in the connected Slack workspace, and the project it's linked to, if any."""
+
+    id: str
+    name: str
+    is_private: bool
+    project_id: int | None = None
+
+
+class SlackLinkOut(Out):
+    project_id: int
+    channel_id: str
+    channel_name: str
+    # False for a private channel AgentDesk hasn't been invited to; mentions there can't reach it yet.
+    bot_in_channel: bool = True
+
+
+class SlackNotifyOut(BaseModel):
+    channel_id: str | None
+    channel_name: str
+    bot_in_channel: bool = True
+
+
+class SlackChannelChoice(In):
+    channel_id: str | None = Field(default=None, max_length=32, pattern=r"^[CG][A-Z0-9]+$")
+
+
+class DiscordStatus(Out):
+    """AD-156: whether Discord can be connected here, and the connected server if there is one."""
+
+    configured: bool  # the server has the bot's details and a public address
+    connected: bool
+    status: Literal["active", "broken"] | None = None
+    guild_id: str = ""
+    guild_name: str = ""
+    error: str = ""
+    connected_at: datetime | None = None
+    invite_url: str = ""  # Discord's page to add the bot to a server
+    can_manage: bool = False
+
+
+class DiscordServerOut(Out):
+    """A Discord server the bot has been added to, and whether another AgentDesk workspace has it."""
+
+    id: str
+    name: str
+    taken: bool = False
+
+
+class DiscordServerChoice(In):
+    guild_id: str = Field(min_length=1, max_length=32, pattern=r"^[0-9]+$")
+
+
+class DiscordChannelOut(Out):
+    id: str
+    name: str
+    project_id: int | None = None
+
+
+class DiscordLinkOut(Out):
+    project_id: int
+    channel_id: str
+    channel_name: str
+
+
+class DiscordChannelChoice(In):
+    channel_id: str | None = Field(default=None, max_length=32, pattern=r"^[0-9]+$")
+
+
+class DiscordLinkCodeOut(BaseModel):
+    """AD-157: the code a member types as /agentdesk link in Discord, and when it stops working."""
+
+    code: str
+    expires_at: datetime
+
+
+class DiscordMeOut(BaseModel):
+    """AD-157: whether the signed-in member's Discord account is linked."""
+
+    linked: bool
+    discord_username: str = ""

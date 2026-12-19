@@ -313,3 +313,61 @@ def test_a_retried_chat_run_reports_its_result_in_chat(owner_client, pid, stub, 
     assert owner_client.post(f"/api/workflow-runs/{workflow_run_id}/retry").status_code == 202
     assert messages(owner_client, pid)[-1]["content"] == "@flow:publish finished:\n\nPosted as #43"
     assert runs(owner_client, pid)[0]["status"] == "done"
+
+
+# AD-56: the builder's arrows have to describe what the engine will run
+
+
+def _with_arrows(*edges, steps=(WRITE, PUBLISH)):
+    ids = [s["id"] for s in steps]
+    return {
+        "inputs": list(TOPIC),
+        "steps": list(steps),
+        "layout": {"positions": {i: {"x": 10, "y": 10} for i in ids}, "edges": [list(e) for e in edges]},
+    }
+
+
+def _refused(client, wf_id):
+    r = client.post(f"/api/workflows/{wf_id}/publish")
+    assert r.status_code == 422, r.text
+    return r.json()["error"]["details"]
+
+
+def test_a_workflow_with_a_loop_cannot_be_published(owner_client, pid):
+    wf = create(owner_client, pid)
+    r = owner_client.patch(f"/api/workflows/{wf['id']}", json={"definition": _with_arrows(("write", "publish"), ("publish", "write"))})
+    assert r.status_code == 200, r.text
+    details = _refused(owner_client, wf["id"])
+    assert details == [{
+        "field": "definition.layout.edges",
+        "message": "The arrows go round in a loop (write → publish → write). A workflow with a loop can't be published.",
+    }]
+    assert owner_client.get(f"/api/workflows/{wf['id']}").json()["published_definition"] is None
+
+
+def test_a_step_with_no_arrows_is_flagged(owner_client, pid):
+    approve = {"id": "check", "type": "approval", "message": "ok?"}
+    wf = create(owner_client, pid)
+    owner_client.patch(
+        f"/api/workflows/{wf['id']}",
+        json={"definition": _with_arrows(("write", "publish"), steps=(WRITE, PUBLISH, approve))},
+    )
+    assert _refused(owner_client, wf["id"]) == [
+        {"field": "definition.steps.2", "message": "Step 3 (check) isn't joined to the other steps."}
+    ]
+
+
+def test_arrows_must_follow_the_order_the_steps_run_in(owner_client, pid):
+    approve = {"id": "check", "type": "approval", "message": "ok?"}
+    wf = create(owner_client, pid)
+    owner_client.patch(
+        f"/api/workflows/{wf['id']}",
+        json={"definition": _with_arrows(("write", "publish"), ("check", "publish"), steps=(WRITE, PUBLISH, approve))},
+    )
+    assert _refused(owner_client, wf["id"])[0]["message"].startswith("The arrows don't join the steps into one line")
+
+
+def test_a_drawn_workflow_in_one_line_publishes(owner_client, pid):
+    wf = create(owner_client, pid)
+    owner_client.patch(f"/api/workflows/{wf['id']}", json={"definition": _with_arrows(("write", "publish"))})
+    assert publish(owner_client, wf["id"])["published_definition"]["layout"]["edges"] == [["write", "publish"]]

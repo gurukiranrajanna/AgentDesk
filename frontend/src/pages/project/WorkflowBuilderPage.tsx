@@ -1,15 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useReducer, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Bot, CircleCheck, Globe, Rocket } from "lucide-react";
+import { ArrowLeft, Bot, CircleCheck, FlaskConical, Globe, History, Rocket } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { keys, useAgents, useProjectId } from "@/lib/hooks";
 import type { Workflow, WorkflowDefinition, WorkflowStepType } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Badge, ErrorNote } from "@/components/ui/card";
 import { Canvas, type StepMark } from "@/components/workflow/Canvas";
-import { fromDefinition, reduceDraft, toDefinition, type Draft, type DraftAction } from "@/components/workflow/draft";
+import { fromDefinition, reduceDraft, stepLabel, toDefinition, type Draft, type DraftAction } from "@/components/workflow/draft";
 import { StepPanel } from "@/components/workflow/StepPanel";
+import { checkDraft, type DraftProblem } from "@/components/workflow/checks";
+import { TestRunPanel } from "@/components/workflow/TestRunPanel";
+import { isActive, runMarks } from "@/components/workflow/runs";
 import { workflowStatus } from "./WorkflowsPage";
 
 /** One workflow, opened from the list (AD-112) and built on a canvas (AD-52). */
@@ -34,7 +38,8 @@ export function publishProblems(error: unknown, definition: WorkflowDefinition |
   if (!(error instanceof ApiError) || error.status !== 422) return [];
   return error.details.map((d) => {
     const n = /^definition\.steps\.(\d+)/.exec(d.field ?? "")?.[1];
-    return { message: d.message, step: n === undefined ? undefined : definition?.steps[Number(n)]?.id };
+    const step = n === undefined ? undefined : definition?.steps[Number(n)]?.id;
+    return { message: d.message, steps: step ? [step] : [] };
   });
 }
 
@@ -67,15 +72,44 @@ function Builder({ workflow }: { workflow: Workflow }) {
     onSuccess: (w) => client.setQueryData(keys.workflow(pid, w.id), w),
     onSettled: () => void client.invalidateQueries({ queryKey: keys.workflows(pid) }),
   });
-  const problems = publishProblems(publish.error, publish.variables?.def);
-  const marks: Record<string, StepMark> = Object.fromEntries(problems.filter((p) => p.step).map((p) => [p.step, "problem"]));
+  // AD-55: a test run of the saved draft, looked at again while it runs or waits for an approval.
+  const [testing, setTesting] = useState(false);
+  const [runId, setRunId] = useState<number | null>(null);
+  const [tested, setTested] = useState("");
+  const testRun = useMutation({
+    mutationFn: async ({ values, from, def }: { values: Record<string, string>; from: Draft; def: WorkflowDefinition }) => {
+      if (dirty) stored(await api.workflows.update(workflow.id, { definition: def }), from);
+      return api.workflows.testRun(workflow.id, values);
+    },
+    onSuccess: (run, { def }) => {
+      client.setQueryData(keys.workflowRun(pid, run.id), run);
+      setRunId(run.id);
+      setTested(JSON.stringify(def));
+      void client.invalidateQueries({ queryKey: keys.workflowRunList(pid, workflow.id) });
+    },
+  });
+  const run = useQuery({
+    queryKey: keys.workflowRun(pid, runId ?? 0),
+    queryFn: () => api.workflowRuns.get(runId ?? 0),
+    enabled: runId !== null,
+    staleTime: Infinity,
+    refetchInterval: (q) => (q.state.data && isActive(q.state.data) ? 3000 : false),
+  });
+
+  // AD-56: problems found while building, then any the server finds when publishing (like webhook hosts).
+  const checks = useMemo(() => checkDraft(draft, agents.data?.map((a) => a.handle)), [draft, agents.data]);
+  const problems: DraftProblem[] = [...checks, ...publishProblems(publish.error, publish.variables?.def)];
+  const marks: Record<string, StepMark> = {
+    ...(testing ? runMarks(run.data) : {}),
+    ...Object.fromEntries(problems.flatMap((p) => p.steps).map((id) => [id, "problem" as const])),
+  };
   const dispatch = (action: DraftAction) => {
     if (publish.isError || publish.isSuccess) publish.reset();
     rawDispatch(action);
   };
 
   const live = !!workflow.published_definition && !workflow.has_unpublished_changes && !dirty;
-  const busy = save.isPending || publish.isPending;
+  const busy = save.isPending || publish.isPending || testRun.isPending;
   const status = workflowStatus(dirty && workflow.published_definition ? { ...workflow, has_unpublished_changes: true } : workflow);
   return (
     <div className="flex h-full flex-col gap-3 p-6">
@@ -89,12 +123,29 @@ function Builder({ workflow }: { workflow: Workflow }) {
           {publish.isPending ? "Publishing…" : save.isPending ? "Saving…" : dirty ? "Changes not saved" : "All changes saved"}
         </span>
         <div className="ml-auto flex gap-2">
+          <Link
+            to={`/projects/${pid}/workflows/${workflow.id}/runs`}
+            className="inline-flex items-center gap-1 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <History className="size-4" aria-hidden="true" /> Run history
+          </Link>
           <Button variant="outline" disabled={!dirty || busy} onClick={() => save.mutate()}>
             Save draft
           </Button>
           <Button
-            disabled={draft.steps.length === 0 || live || busy}
-            title={live ? "This version is already live." : undefined}
+            variant="outline"
+            disabled={draft.steps.length === 0 || testing}
+            onClick={() => {
+              setSelected(null);
+              setTesting(true);
+            }}
+          >
+            <FlaskConical className="size-4" aria-hidden="true" />
+            Test run
+          </Button>
+          <Button
+            disabled={draft.steps.length === 0 || live || busy || checks.length > 0}
+            title={live ? "This version is already live." : checks.length ? "Fix the problems listed first." : undefined}
             onClick={() => publish.mutate({ from: draft, def: definition })}
           >
             <Rocket className="size-4" aria-hidden="true" />
@@ -110,13 +161,18 @@ function Builder({ workflow }: { workflow: Workflow }) {
         </p>
       )}
       {problems.length > 0 ? (
-        <div role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          <p className="font-medium">{(publish.error as Error).message} Fix these, then publish again:</p>
+        <div
+          role={publish.isError ? "alert" : undefined}
+          className={cn("rounded-md px-3 py-2 text-sm", publish.isError ? "bg-destructive/10 text-destructive" : "bg-warning/10 text-warning")}
+        >
+          <p className="font-medium">
+            {publish.isError ? `${(publish.error as Error).message} Fix these, then publish again:` : "Fix these before publishing:"}
+          </p>
           <ul aria-label="What to fix before publishing" className="mt-1 list-disc space-y-0.5 pl-5">
             {problems.map((p, i) => (
               <li key={i}>
-                {p.step ? (
-                  <button type="button" className="text-left underline" onClick={() => setSelected(p.step ?? null)}>
+                {p.steps.length ? (
+                  <button type="button" className="text-left underline" onClick={() => setSelected(p.steps[0])}>
                     {p.message}
                   </button>
                 ) : (
@@ -151,7 +207,22 @@ function Builder({ workflow }: { workflow: Workflow }) {
         ) : (
           <Canvas draft={draft} dispatch={dispatch} selected={selected} onSelect={setSelected} marks={marks} />
         )}
-        <StepPanel draft={draft} dispatch={dispatch} selected={selected} agents={agents.data ?? []} onClose={() => setSelected(null)} onRenamed={setSelected} />
+        {testing && !selected ? (
+          <aside aria-label="Test run" className="w-80 shrink-0 space-y-4 overflow-auto rounded-md border border-border bg-surface p-4">
+            <TestRunPanel
+              inputs={draft.inputs}
+              run={run.data}
+              running={testRun.isPending}
+              error={testRun.error ?? run.error}
+              stale={!!run.data && tested !== JSON.stringify(definition)}
+              stepNames={Object.fromEntries(draft.steps.map((s) => [s.id, stepLabel(s)]))}
+              onRun={(values) => testRun.mutate({ values, from: draft, def: definition })}
+              onClose={() => setTesting(false)}
+            />
+          </aside>
+        ) : (
+          <StepPanel draft={draft} dispatch={dispatch} selected={selected} agents={agents.data ?? []} onClose={() => setSelected(null)} onRenamed={setSelected} />
+        )}
       </div>
     </div>
   );
