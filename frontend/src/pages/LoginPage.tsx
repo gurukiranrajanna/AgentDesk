@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { api, ApiError } from "@/lib/api";
-import { authKey, useAuthStatus } from "@/lib/auth";
+import { resetSession, useAuthStatus } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Card, ErrorNote } from "@/components/ui/card";
 import { FieldError, Input, Label } from "@/components/ui/input";
@@ -21,8 +21,7 @@ export function LoginPage() {
   const submit = useMutation({
     mutationFn: () => (setup ? api.auth.setup(email, password) : api.auth.login(email, password)),
     onSuccess: async () => {
-      client.clear();
-      client.setQueryData(authKey, { setup_needed: false, signed_in: true });
+      resetSession(client, true);
       navigate(from && from !== "/login" ? from : "/", { replace: true });
     },
   });
@@ -44,7 +43,7 @@ export function LoginPage() {
         <div>
           <h1 className="text-xl font-semibold">AgentDesk</h1>
           <p className="text-sm text-muted-foreground">
-            {setup ? "Create the owner account for this computer." : "Sign in to your projects."}
+            {setup ? "Create the owner account. You can invite your team once it's made." : "Sign in to your projects."}
           </p>
         </div>
         <form className="space-y-3" onSubmit={onSubmit} noValidate>
@@ -81,6 +80,14 @@ export function LoginPage() {
           <Button type="submit" className="w-full" disabled={submit.isPending || !email || !password}>
             {setup ? "Create account" : "Sign in"}
           </Button>
+          {!setup && status.data?.signup === "open" && (
+            <p className="text-center text-sm text-muted-foreground">
+              New here?{" "}
+              <Link to="/signup" className="font-medium text-foreground underline">
+                Create an account
+              </Link>
+            </p>
+          )}
         </form>
       </Card>
     </div>
