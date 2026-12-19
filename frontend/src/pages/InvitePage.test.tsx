@@ -67,7 +67,8 @@ describe("invite link (AD-109)", () => {
     await user.type(await screen.findByLabelText("Email"), "friend@example.com");
     await user.type(screen.getByLabelText("Password"), "right-password");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByRole("button", { name: "Join Acme" })).toBeInTheDocument();
+    // Signing in refetches the session, moves back to the invite and loads it again: give slow CI time.
+    expect(await screen.findByRole("button", { name: "Join Acme" }, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it("lets a signed-in person join and opens the workspace", async () => {

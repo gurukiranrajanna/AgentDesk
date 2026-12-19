@@ -18,7 +18,7 @@ from app.config import Settings
 from app.crypto import KeyCipher
 from app.flow_client import FlowCallError, call_webhook
 from app.keys import key_for_project
-from app.models import Agent, Approval, Message, WorkflowStepRun
+from app.models import Agent, Approval, Message, WorkflowRun, WorkflowStepRun
 from app.redact import redact
 from app.runners import RunnerError, RunRequest, Turn
 from app.runners.factory import RunnerFactory
@@ -43,14 +43,14 @@ class AgentSteps:
         db, project, step = call.db, call.project, call.step
         agent = db.scalar(select(Agent).where(Agent.project_id == project.id, Agent.handle == step.agent))
         if agent is None:
-            raise StepError(f"there's no @{step.agent} in this project.")
+            raise StepError(f"there's no @{step.agent} in this project.", retryable=False)
         call.record.agent_id = agent.id
         over_cap = daily_cap_message(db, self.defaults)
         if over_cap is not None:
-            raise StepError(over_cap)
+            raise StepError(over_cap, retryable=False)
         key = key_for_project(db, project)
         if key is None:
-            raise StepError(NO_KEY)
+            raise StepError(NO_KEY, retryable=False)
         api_key = self.cipher.decrypt(key.encrypted_key)
         request = RunRequest(system=self._system(call, agent), turns=[Turn("user", call.text)])
         try:
@@ -90,13 +90,13 @@ class WebhookSteps:
     def __call__(self, call: StepCall) -> str:
         settings = self.defaults
         if settings is None:
-            raise StepError("Flows aren't set up on this AgentDesk.")
+            raise StepError("Flows aren't set up on this AgentDesk.", retryable=False)
         try:
             url = flows.check_url(call.step.url, settings.flow_allowed_hosts)
             secret = settings.flow_secret.get_secret_value() if settings.flow_secret else ""
             headers = flows.webhook_headers(secret)
         except (flows.UrlNotAllowed, flows.FlowNotConfigured) as exc:
-            raise StepError(str(exc)) from None
+            raise StepError(str(exc), retryable=False) from None
         payload = {
             "workflow": call.run.workflow_name, "run_id": call.run.id, "step": call.step.id,
             "project_id": call.project.id, "project": call.project.name, "test": call.run.test, "text": call.text,
@@ -146,6 +146,15 @@ def waiting_step(db, approval: Approval) -> WorkflowStepRun | None:
     ))
 
 
+def retry_run(state, run_id: int) -> None:
+    """Background entry point: carry on a run whose retry was already claimed (Engine.claim_retry)."""
+    with state.db.SessionLocal() as db:
+        tenancy.bind_to_workflow_run(db, run_id)
+        run = db.get(WorkflowRun, run_id)
+        if run is not None and run.status == "running":
+            report_to_chat(db, state, engine_for(db, state).advance(run))
+
+
 def resume_after_approval(state, step_run_id: int, approved: bool) -> None:
     """Background entry point: carry a workflow run on (or stop it) once its approval is decided."""
     with state.db.SessionLocal() as db:
@@ -153,4 +162,17 @@ def resume_after_approval(state, step_run_id: int, approved: bool) -> None:
         if record is None:
             return
         tenancy.bind_to_workflow_run(db, record.run_id)
-        engine_for(db, state).resume(record, approved)
+        report_to_chat(db, state, engine_for(db, state).resume(record, approved))
+
+
+def report_to_chat(db, state, workflow_run: WorkflowRun) -> None:
+    """AD-117: a workflow started from chat that finished later (after an approval or a retry) says so there."""
+    from app.chat.service import ChatService
+    from app.models import Run
+
+    chat_run = db.scalar(select(Run).where(Run.workflow_run_id == workflow_run.id))
+    if chat_run is None or workflow_run.status == "waiting":
+        return
+    service = ChatService(db, state.runner_factory, state.cipher, defaults=state.settings)
+    service.task_id = chat_run.task_id
+    service.workflow_outcome(chat_run, workflow_run)

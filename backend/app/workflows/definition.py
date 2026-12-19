@@ -10,6 +10,7 @@ refer to the workflow's inputs and to the outputs of the steps before it:
 Every reference is checked when the definition is read, so a saved workflow never points at an input it
 doesn't have or a step that hasn't run yet.
 """
+import itertools
 import re
 from typing import Annotated, Literal
 
@@ -20,6 +21,7 @@ from app.schemas import HANDLE_PATTERN, FlowInput
 STEP_ID = r"^[a-z][a-z0-9_]{0,31}$"
 MAX_STEPS = 20
 MAX_TEXT = 8000
+MAX_RETRIES = 3  # extra tries a failing agent or webhook step may have (AD-50)
 
 # {{inputs.name}}, {{steps.id}} or {{previous}}, with optional spaces inside the braces.
 REF = re.compile(r"\{\{\s*(?:(inputs|steps)\.([a-z][a-z0-9_]*)|(previous))\s*\}\}")
@@ -38,7 +40,11 @@ class _Step(_Strict):
         return []
 
 
-class AgentStep(_Step):
+class _Retryable(_Step):
+    retries: int = Field(default=0, ge=0, le=MAX_RETRIES, description="Extra tries if the step fails (AD-50).")
+
+
+class AgentStep(_Retryable):
     """Ask one of the project's agents; its reply is the step's output."""
 
     type: Literal["agent"] = "agent"
@@ -49,7 +55,7 @@ class AgentStep(_Step):
         return [self.prompt]
 
 
-class WebhookStep(_Step):
+class WebhookStep(_Retryable):
     """POST to an allowlisted HTTPS address; the reply's text is the step's output."""
 
     type: Literal["webhook"] = "webhook"
@@ -73,9 +79,23 @@ class ApprovalStep(_Step):
 Step = Annotated[AgentStep | WebhookStep | ApprovalStep, Field(discriminator="type")]
 
 
+class Position(_Strict):
+    x: float = Field(ge=0, le=10000)
+    y: float = Field(ge=0, le=10000)
+
+
+class Layout(_Strict):
+    """Where the builder draws each step, and the arrows between them (AD-52). The engine runs ``steps`` in
+    list order; a layout only records how the canvas looks, and publishing checks the arrows match (AD-56)."""
+
+    positions: dict[str, Position] = Field(default_factory=dict)
+    edges: list[tuple[str, str]] = Field(default_factory=list, max_length=MAX_STEPS * 2)
+
+
 class Definition(_Strict):
     inputs: list[FlowInput] = Field(default_factory=list, max_length=10)
     steps: list[Step] = Field(default_factory=list, max_length=MAX_STEPS)
+    layout: Layout | None = None
 
     @model_validator(mode="after")
     def _check(self) -> "Definition":
@@ -97,7 +117,74 @@ class Definition(_Strict):
                             else f"Step {n} ({step.id}) can't use its own output."
                         )
             seen.add(step.id)
+        if self.layout is not None:
+            self._check_layout(seen)
         return self
+
+    def _check_layout(self, ids: set[str]) -> None:
+        for step_id in self.layout.positions:
+            if step_id not in ids:
+                raise ValueError(f"The layout places a step called {step_id}, but there's no such step.")
+        pairs = set()
+        for start, end in self.layout.edges:
+            for end_id in (start, end):
+                if end_id not in ids:
+                    raise ValueError(f"An arrow joins a step called {end_id}, but there's no such step.")
+            if start == end:
+                raise ValueError(f"An arrow goes from {start} back to itself.")
+            if (start, end) in pairs:
+                raise ValueError(f"There are two arrows from {start} to {end}.")
+            pairs.add((start, end))
+
+
+def layout_problems(definition: Definition) -> list[tuple[int | None, str]]:
+    """Why the builder's arrows don't describe what the engine will run (AD-56), as (step index or None, message).
+
+    The engine runs ``steps`` in list order, so a drawn workflow can be published only when its arrows join every
+    step into one line in that order. A workflow saved without a layout (through the API) has nothing to check.
+    """
+    layout = definition.layout
+    steps = definition.steps
+    if layout is None or len(steps) < 2:
+        return []
+    after: dict[str, list[str]] = {}
+    for start, end in layout.edges:
+        after.setdefault(start, []).append(end)
+    cycle = _find_cycle(after)
+    if cycle:
+        loop = " → ".join([*cycle, cycle[0]])
+        return [(None, f"The arrows go round in a loop ({loop}). A workflow with a loop can't be published.")]
+    joined = {x for edge in layout.edges for x in edge}
+    loose = [(n, f"Step {n + 1} ({s.id}) isn't joined to the other steps.") for n, s in enumerate(steps) if s.id not in joined]
+    if loose:
+        return loose
+    chain = [(a.id, b.id) for a, b in itertools.pairwise(steps)]
+    if sorted(layout.edges) != sorted(chain):
+        return [(None, "The arrows don't join the steps into one line from the first step to the last.")]
+    return []
+
+
+def _find_cycle(after: dict[str, list[str]]) -> list[str]:
+    """The steps of one loop in the arrows, in order, or an empty list."""
+    state: dict[str, int] = {}  # 1 while on the current path, 2 once fully explored
+    path: list[str] = []
+
+    def visit(node: str) -> list[str]:
+        state[node] = 1
+        path.append(node)
+        for nxt in after.get(node, []):
+            if state.get(nxt) == 1:
+                return path[path.index(nxt):]
+            if nxt not in state and (found := visit(nxt)):
+                return found
+        state[node] = 2
+        path.pop()
+        return []
+
+    for node in list(after):
+        if node not in state and (found := visit(node)):
+            return found
+    return []
 
 
 def load(text: str) -> Definition:
@@ -107,7 +194,7 @@ def load(text: str) -> Definition:
 
 def dump(definition: Definition) -> str:
     """The JSON to save. load(dump(d)) == d."""
-    return definition.model_dump_json()
+    return definition.model_dump_json(exclude_none=True)
 
 
 def render(text: str, inputs: dict[str, str], outputs: dict[str, str], previous: str) -> str:
