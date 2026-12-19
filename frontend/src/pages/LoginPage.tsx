@@ -43,7 +43,7 @@ export function LoginPage() {
         <div>
           <h1 className="text-xl font-semibold">AgentDesk</h1>
           <p className="text-sm text-muted-foreground">
-            {setup ? "Create the owner account for this computer." : "Sign in to your projects."}
+            {setup ? "Create the owner account. You can invite your team once it's made." : "Sign in to your projects."}
           </p>
         </div>
         <form className="space-y-3" onSubmit={onSubmit} noValidate>
