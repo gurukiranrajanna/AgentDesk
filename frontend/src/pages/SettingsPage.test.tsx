@@ -149,7 +149,7 @@ describe("LLM keys for more providers (AD-158)", () => {
     expect(screen.getByLabelText("OpenAI API key")).toHaveAttribute("placeholder", "sk-…");
     expect(screen.getByLabelText("Model")).toHaveValue("gpt-6.2-sol");
     expect(screen.getByLabelText("Make it the default key")).not.toBeChecked();
-    await user.type(screen.getByLabelText("OpenAI API key"), "sk-proj-secret-9876");
+    await user.type(screen.getByLabelText("OpenAI API key"), "not-a-real-key-9876");
     await user.clear(screen.getByLabelText("Model"));
     await user.type(screen.getByLabelText("Model"), "gpt-6-luna");
     await user.click(screen.getByRole("button", { name: "Save key" }));
@@ -159,7 +159,7 @@ describe("LLM keys for more providers (AD-158)", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("OpenAI key saved.");
     expect(calls.find((c) => c.method === "POST")?.body).toEqual({
       provider: "openai",
-      api_key: "sk-proj-secret-9876",
+      api_key: "not-a-real-key-9876",
       model: "gpt-6-luna",
       is_default: false,
     });
