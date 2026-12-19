@@ -18,6 +18,7 @@ def slack_settings(settings):
         "public_url": PUBLIC_URL, "slack_client_id": CLIENT_ID,
         "slack_client_secret": SecretStr("slack-client-secret-for-tests"),
         "slack_signing_secret": SecretStr(SIGNING_SECRET),
+        "slack_notify_seconds": 0,  # tests call notify.tick() themselves
     })
 
 

@@ -18,10 +18,17 @@ from app.auth import Membership, current_membership, require_owner
 from app.config import Settings, slack_configured
 from app.deps import get_db
 from app.errors import ApiError, conflict
-from app.models import SlackChannel, SlackInstall, WorkspaceMember
+from app.models import SlackChannel, SlackInstall, WorkspaceMember, utcnow
 from app.permissions import MANAGERS, can, require
 from app.routes.projects import get_project
-from app.schemas import SlackChannelChoice, SlackChannelOut, SlackInstallLink, SlackLinkOut, SlackStatus
+from app.schemas import (
+    SlackChannelChoice,
+    SlackChannelOut,
+    SlackInstallLink,
+    SlackLinkOut,
+    SlackNotifyOut,
+    SlackStatus,
+)
 from app.slack import events as slack_events
 from app.slack import interactions as slack_interactions
 from app.slack import oauth, verify
@@ -56,6 +63,7 @@ def status_of(settings: Settings, install: SlackInstall | None, m: Membership) -
     return SlackStatus(
         configured=slack_configured(settings), connected=True, status=install.status, team_name=install.team_name,
         error=install.error, connected_at=install.created_at, can_manage=can(m.role, "manage_workspace"),
+        notify_channel_id=install.notify_channel_id, notify_channel_name=install.notify_channel_name,
     )
 
 
@@ -193,6 +201,42 @@ async def slack_event(request: Request, background: BackgroundTasks):
     return Response(status_code=200)
 
 
+def _join(request: Request, db: Session, install: SlackInstall, channel_id: str) -> tuple[dict, bool]:
+    """The channel's details, joining it if it's public. Returns whether the bot is in it."""
+    slack = _bot(request, db, install)
+    try:
+        info = slack.call("conversations.info", params={"channel": channel_id})["channel"]
+        in_channel = bool(info.get("is_member"))
+        if not in_channel and not info.get("is_private"):
+            slack.call("conversations.join", json={"channel": channel_id})  # needed to hear or post there
+            in_channel = True
+    except SlackError as exc:
+        if exc.code == "channel_not_found":
+            raise ApiError(422, "validation_error", "Slack has no such channel, or AgentDesk can't see it.",
+                           [{"field": "channel_id", "message": "Pick a channel from the list."}]) from None
+        raise _slack_failed(db, install, exc) from None
+    return info, in_channel
+
+
+@router.put("/api/slack/notify-channel", response_model=SlackNotifyOut,
+            dependencies=[Depends(require("manage_workspace"))])
+def set_notify_channel(body: SlackChannelChoice, request: Request, db: Session = Depends(get_db)):
+    """AD-61: the channel that hears about new approvals and finished workflow runs. No channel turns it off."""
+    install = _active_install(db)
+    if body.channel_id is None:
+        install.notify_channel_id, install.notify_channel_name, install.notify_since = None, "", None
+        db.commit()
+        return SlackNotifyOut(channel_id=None, channel_name="")
+    info, in_channel = _join(request, db, install, body.channel_id)
+    if install.notify_channel_id != body.channel_id:
+        install.notify_since = utcnow()  # only what happens from now on, not the history
+    install.notify_channel_id = body.channel_id
+    install.notify_channel_name = str(info.get("name") or "")[:120]
+    db.commit()
+    return SlackNotifyOut(channel_id=install.notify_channel_id, channel_name=install.notify_channel_name,
+                          bot_in_channel=in_channel)
+
+
 @router.post("/api/slack/interactions", include_in_schema=False)
 async def slack_interaction(request: Request, background: BackgroundTasks):
     """Slack's interactivity endpoint: a button pressed on an approval card (AD-59). Answered at once."""
@@ -266,18 +310,7 @@ def link_channel(project_id: int, body: SlackChannelChoice, request: Request, db
     if taken is not None:
         other = get_project(db, taken.project_id)
         raise conflict(f"#{taken.channel_name} is already linked to {other.name}. Unlink it there first.")
-    slack = _bot(request, db, install)
-    try:
-        info = slack.call("conversations.info", params={"channel": body.channel_id})["channel"]
-        in_channel = bool(info.get("is_member"))
-        if not in_channel and not info.get("is_private"):
-            slack.call("conversations.join", json={"channel": body.channel_id})  # needed to hear mentions there
-            in_channel = True
-    except SlackError as exc:
-        if exc.code == "channel_not_found":
-            raise ApiError(422, "validation_error", "Slack has no such channel, or AgentDesk can't see it.",
-                           [{"field": "channel_id", "message": "Pick a channel from the list."}]) from None
-        raise _slack_failed(db, install, exc) from None
+    info, in_channel = _join(request, db, install, body.channel_id)
     link = current or SlackChannel(install_id=install.id, project_id=project_id)
     link.channel_id, link.channel_name = body.channel_id, str(info.get("name") or "")[:120]
     db.add(link)
