@@ -66,7 +66,7 @@ export function ChatPage() {
   return (
     <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-auto px-6 py-5" aria-live="polite">
+        <div className="min-h-0 flex-1 overflow-auto px-3 py-5 sm:px-6" aria-live="polite">
           <div className="mx-auto max-w-3xl">
             {pages.hasNextPage && (
               <div className="mb-4 text-center">
@@ -155,7 +155,7 @@ export function MessageItem({
 
   if (message.sender_type === "user") {
     return (
-      <li aria-label={`Message ${message.id}`} className="ml-auto w-fit max-w-[80%] rounded-2xl rounded-br-md bg-accent px-4 py-2.5">
+      <li aria-label={`Message ${message.id}`} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md sm:max-w-[80%] bg-accent px-4 py-2.5">
         <p className={bodyText}>{message.content}</p>
         <div className="mt-1 flex items-center justify-end gap-2">
           <span className="text-xs font-medium text-foreground/70">You</span>
@@ -169,7 +169,7 @@ export function MessageItem({
   // An agent asked for a go-ahead: show it as a card you can answer right here.
   if (message.approval_id) {
     return (
-      <li aria-label={`Message ${message.id}`} className="mr-12 flex gap-3">
+      <li aria-label={`Message ${message.id}`} className="flex gap-3 sm:mr-12">
         <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning text-primary-foreground">
           <Lock className="size-4" />
         </span>
@@ -188,7 +188,7 @@ export function MessageItem({
 
   const isAgent = message.sender_type === "agent";
   return (
-    <li aria-label={`Message ${message.id}`} className="mr-12 flex gap-3">
+    <li aria-label={`Message ${message.id}`} className="flex gap-3 sm:mr-12">
       {isAgent && agent ? (
         <AgentAvatar agent={agent} />
       ) : (
@@ -290,7 +290,7 @@ function MessageRuns({ pid, messageId, agents }: { pid: number; messageId: numbe
 function LiveReply({ run, agent, onDismiss }: { run: LiveRun; agent?: Agent; onDismiss: () => void }) {
   const failed = run.status === "failed";
   return (
-    <li aria-label={`Reply from @${run.handle}`} className="mr-12 flex gap-3">
+    <li aria-label={`Reply from @${run.handle}`} className="flex gap-3 sm:mr-12">
       {agent ? <AgentAvatar agent={agent} /> : <span aria-hidden="true" className="size-8 shrink-0 rounded-full bg-muted" />}
       <div
         className={cn(
@@ -536,7 +536,7 @@ function Composer({
   const syncCaret = () => setCaret(box.current?.selectionStart ?? text.length);
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-2 px-6 pb-5">
+    <div className="mx-auto w-full max-w-3xl space-y-2 px-3 pb-3 sm:px-6 sm:pb-5">
       <ErrorNote error={send.error} />
       <FlowLauncher pid={pid} busy={send.isPending} onStart={(content) => send.mutate(content)} />
       {slackThread !== null && (
@@ -553,7 +553,7 @@ function Composer({
             id="mention-options"
             role="listbox"
             aria-label="Mention an agent or flow"
-            className="absolute bottom-full left-0 z-10 mb-2 w-80 space-y-0.5 rounded-xl border border-border bg-surface p-1.5 shadow-xl shadow-black/40"
+            className="absolute bottom-full left-0 z-10 mb-2 w-80 max-w-full space-y-0.5 rounded-xl border border-border bg-surface p-1.5 shadow-xl shadow-black/40"
           >
             {options.map((o) => (
               <li
