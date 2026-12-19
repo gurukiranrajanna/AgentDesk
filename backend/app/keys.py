@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import LlmKey, Project, WorkspaceMember
+from app.runners.base import Target
 
 
 def key_for_project(session: Session, project: Project) -> LlmKey | None:
@@ -22,3 +23,8 @@ def key_for_project(session: Session, project: Project) -> LlmKey | None:
     return session.scalars(
         select(LlmKey).where(LlmKey.user_id == first_owner, LlmKey.is_default.is_(True)).limit(1)
     ).first()
+
+
+def target_for(key: LlmKey) -> Target:
+    """The provider, model and server address a key runs on (AD-158)."""
+    return Target(provider=key.provider, model=key.model or "", base_url=key.base_url or "")

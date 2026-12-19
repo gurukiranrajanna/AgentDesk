@@ -17,7 +17,7 @@ from app.chat.service import NO_KEY, daily_cap_message
 from app.config import Settings
 from app.crypto import KeyCipher
 from app.flow_client import FlowCallError, call_webhook
-from app.keys import key_for_project
+from app.keys import key_for_project, target_for
 from app.models import Agent, Approval, Message, WorkflowRun, WorkflowStepRun
 from app.redact import redact
 from app.runners import RunnerError, RunRequest, Turn
@@ -54,7 +54,7 @@ class AgentSteps:
         api_key = self.cipher.decrypt(key.encrypted_key)
         request = RunRequest(system=self._system(call, agent), turns=[Turn("user", call.text)])
         try:
-            result = self.runner_factory(api_key).run(request)
+            result = self.runner_factory(api_key, target_for(key)).run(request)
         except RunnerError as exc:
             if exc.usage is not None:  # a refusal is still billed
                 self._charge(call, key.id, exc.model, exc.usage)

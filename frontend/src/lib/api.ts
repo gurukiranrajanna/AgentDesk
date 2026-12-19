@@ -149,8 +149,9 @@ export const api = {
   },
   keys: {
     list: () => get<T.LlmKey[]>("/api/keys"),
-    create: (apiKey: string, isDefault = true) =>
-      post<T.LlmKey>("/api/keys", { provider: "anthropic", api_key: apiKey, is_default: isDefault }),
+    providers: () => get<T.LlmProvider[]>("/api/keys/providers"),
+    create: (body: T.NewKey) => post<T.LlmKey>("/api/keys", body),
+    changeModel: (id: number, model: string) => patch<T.LlmKey>(`/api/keys/${id}`, { model }),
     makeDefault: (id: number) => post<T.LlmKey>(`/api/keys/${id}/default`),
     test: (id: number) => post<T.KeyTestResult>(`/api/keys/${id}/test`),
     remove: (id: number) => del(`/api/keys/${id}`),

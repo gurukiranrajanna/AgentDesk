@@ -30,13 +30,13 @@ def test_counts_match_the_board_and_approvals(owner_client, stub):
 def test_key_status_and_model(owner_client):
     pid = setup_team(owner_client)
     s = summary(owner_client, pid)
-    assert s["key"] == {"status": "set", "last4": KEY[-4:], "source": "default"}
+    assert s["key"] == {"status": "set", "last4": KEY[-4:], "source": "default", "provider": "anthropic"}
     assert s["model"] == "stub"
 
 
 def test_missing_key_is_reported(owner_client):
     pid = setup_team(owner_client, with_key=False)
-    assert summary(owner_client, pid)["key"] == {"status": "missing", "last4": None, "source": None}
+    assert summary(owner_client, pid)["key"] == {"status": "missing", "last4": None, "source": None, "provider": None}
 
 
 def test_counts_are_per_project(owner_client):

@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator
 
 from app.chat.mentions import project_slug
+from app.providers import PROVIDER_IDS
 
 
 class In(BaseModel):
@@ -163,13 +164,25 @@ class SummonPage(BaseModel):
     timezone: str  # the time zone the from and to dates were read in
 
 
-PROVIDERS = ("anthropic",)
+# AD-158: the providers an owner can add a key for (app/providers.py).
+PROVIDER_PATTERN = "^(" + "|".join(PROVIDER_IDS) + ")$"
+# Model names as providers write them: gpt-6.2-sol, models/gemini-3.8-flash, llama3.2:8b, openai/gpt-6-luna.
+MODEL_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$"
 
 
 class KeyCreate(In):
-    provider: str = Field(default="anthropic", pattern="^(" + "|".join(PROVIDERS) + ")$")
-    api_key: str = Field(min_length=8, max_length=500, repr=False)
+    provider: str = Field(default="anthropic", pattern=PROVIDER_PATTERN)
+    # Ollama takes no key; every other provider needs one (checked in the route).
+    api_key: str = Field(default="", max_length=500, repr=False)
+    model: str | None = Field(default=None, max_length=120, pattern=MODEL_PATTERN)
+    base_url: str | None = Field(default=None, max_length=300)
     is_default: bool = True
+
+
+class KeyUpdate(In):
+    """Change the model a saved key runs, without typing the key again (AD-158)."""
+
+    model: str = Field(min_length=1, max_length=120, pattern=MODEL_PATTERN)
 
 
 class KeyOut(Out):
@@ -177,9 +190,23 @@ class KeyOut(Out):
 
     id: int
     provider: str
+    model: str  # the model it runs: the owner's choice or the provider's default
+    base_url: str | None  # Ollama's server address; None for providers on the internet
     last4: str
     is_default: bool
     created_at: datetime
+
+
+class ProviderOut(Out):
+    """One provider the Settings page offers (AD-158)."""
+
+    id: str
+    name: str
+    default_model: str
+    needs_key: bool
+    takes_base_url: bool
+    default_base_url: str
+    available: bool  # false for Ollama on a hosted server, which can't reach the owner's computer
 
 
 class KeyTestError(Out):
@@ -474,6 +501,7 @@ class KeyStatus(BaseModel):
     status: Literal["set", "missing"]
     last4: str | None = None
     source: Literal["project", "default"] | None = None
+    provider: str | None = None  # AD-158: which provider the project's agents run on
 
 
 class ProjectSummary(BaseModel):

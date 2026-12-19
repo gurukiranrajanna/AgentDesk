@@ -62,6 +62,15 @@ class RunnerError(Exception):
 TextSink = Callable[[str], None]
 
 
+@dataclass(frozen=True)
+class Target:
+    """Which provider and model a key runs on (AD-158). Empty fields mean the provider's defaults."""
+
+    provider: str = "anthropic"
+    model: str = ""
+    base_url: str = ""
+
+
 class AgentRunner(Protocol):
     def run(self, request: RunRequest, on_text: TextSink | None = None) -> RunResult:
         """Run one agent turn. If on_text is given, it receives the reply as it streams."""

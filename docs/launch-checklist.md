@@ -24,7 +24,7 @@ Tick these off before you invite people to a hosted AgentDesk. [Hosting AgentDes
 ## First minutes
 
 - [ ] The owner account is created straight away, before anyone else knows the address.
-- [ ] The Anthropic API key is saved under Settings, and **Test key** passes.
+- [ ] An LLM key (Anthropic, OpenAI, Google Gemini or OpenRouter) is saved under Settings, and **Test key** passes.
 - [ ] A daily spend cap is set.
 - [ ] A test project with the starter team answers `@ceo hello`.
 - [ ] Sign-up is still invite-only (`AGENTDESK_SIGNUP=invite`), unless you mean to open it.
