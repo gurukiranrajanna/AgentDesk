@@ -4,33 +4,23 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-147-render-backend`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-65-launch-docs`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-147: deploy the backend to Render**
+**AD-65: launch checklist and docs**
 
-Before: AgentDesk ran only on a laptop, listening on 127.0.0.1.
+Before: setting up a hosted AgentDesk meant piecing it together from each branch's notes, and there was no guide for the people using it.
 
-After: the backend can run on Render as an always-on Docker service with its own Postgres database. Render deploys `main` only after its CI checks pass. The laptop install is unchanged: `python -m app` still listens on 127.0.0.1 only.
+After: three guides cover launch from start to finish, so a new person can set up an account and get going from the docs alone.
 
-- **Render setup file:** `render.yaml` describes the web service and the database, in Render's Singapore region. Secrets are typed into Render when the setup is created and never live in the repo.
-- **Cost:** on Render's pricing page (checked Dec 19, 2026), the web service plan is $7 a month and the database plan $6 a month, plus $0.30 per GB of database storage. Render's free plan isn't used, because it sleeps after 15 minutes and its free database is deleted after 30 days.
-- **Docker image:** `backend/Dockerfile` installs the app and the PostgreSQL 18 backup tools, and runs as a non-root user. Render migrates the database (`alembic upgrade head`) before each deploy.
-- **Safe start:** `python -m app.hosted` refuses to start unless the server is hosted, has an https public address, uses Postgres and has a proxy secret.
-- **Only through the frontend:** people open AgentDesk at the Vercel address, and Vercel forwards `/api` to Render (AD-146). Vercel adds a secret header to each request, so the backend refuses anything that skipped Vercel. Render's health check is the one exception. Sign-in limits count each visitor's own IP, not Vercel's.
-- **Cookies:** every hosted request is https, so cookies are always Secure.
-- **CI:** a new `docker` job builds the image, migrates a fresh Postgres with it, starts it the way Render does and checks that it answers only through the proxy secret.
-- **Tests:** `backend/tests/test_hosted.py`. The security check now guards 31 controls.
-
-Deploy the backend (once, by whoever runs AgentDesk):
-
-1. Make two secrets on your computer, and keep a copy of both: `python -c "import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"`. Run it twice. The first is the master key, which encrypts stored LLM keys and can't be recovered. The second is the proxy secret.
-2. In Render, choose New > Blueprint and pick this repository. Render reads `render.yaml`.
-3. When Render asks, fill in `AGENTDESK_MASTER_KEY`, `AGENTDESK_PROXY_SECRET`, and `AGENTDESK_PUBLIC_URL`, which is the Vercel address people will open, such as `https://agentdesk.vercel.app`.
-4. Render builds the image, migrates the database and starts the service. Its address looks like `https://agentdesk-api.onrender.com`; the frontend's setup (AD-146) needs it.
+- **[Hosting AgentDesk](docs/hosting.md):** what it costs, the two secrets to make, the Render and Vercel steps, creating the owner account, inviting the team, Slack and Discord, and backups.
+- **[Using AgentDesk](docs/user-guide.md):** for everyone on the team: getting in with an invite, projects and agents, @ mentions and summons, tasks, approvals, workflows, roles, Slack, Discord and spending.
+- **[Launch checklist](docs/launch-checklist.md):** the things to tick off before inviting people, including creating the owner account straight away and testing a restore.
+- **First-run page:** the owner sign-up no longer says "for this computer", since a hosted AgentDesk isn't on one.
+- **Tests:** `backend/tests/test_docs.py` checks that the guides link only to files that exist, name every value Render and Vercel ask for, name only addresses the backend really serves, and are linked from this README.
 
 ## Built so far
 
@@ -191,6 +181,8 @@ V2, sprint 6 (Mobile and launch):
 6. AD-156: connect a Discord server and link its channels to projects (in place of WhatsApp).
 7. AD-157: /agentdesk ask in Discord reaches the same agents as the web, with replies back in Discord.
 8. AD-147: the backend deploys to Render as an always-on Docker service with Postgres, after CI passes.
+9. AD-146: the frontend deploys to Vercel and forwards /api to the Render backend with the proxy secret.
+10. AD-65: a hosting guide, a user guide and a launch checklist in docs/.
 
 ## Run it
 
@@ -247,4 +239,5 @@ Before the first `npm run e2e`, run `npx playwright install chromium`. The test 
 - `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
 - `TESTING.md` maps each testing ticket to its tests.
 - `python scripts/check_security_tests.py` (in `backend/`) checks that each security control has a test that fails without it.
-- CI runs four jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), backend-postgres (the same tests and migrations on Postgres 16), frontend (typecheck, ESLint, unit tests, build), and security (gitleaks, pip-audit, npm audit). Pushes to main also run the end-to-end browser test.
+- CI runs five jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), backend-postgres (the same tests and migrations on Postgres 18), frontend (typecheck, ESLint, unit tests, build), docker (builds the Render image and starts it against Postgres) and security (gitleaks, pip-audit, npm audit). Pushes to main also run the end-to-end browser test.
+- Hosting: [docs/hosting.md](docs/hosting.md) puts AgentDesk on Render and Vercel, [docs/launch-checklist.md](docs/launch-checklist.md) lists what to check before inviting people, and [docs/user-guide.md](docs/user-guide.md) is for everyone using it.
