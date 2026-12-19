@@ -23,6 +23,11 @@ from app.models import (
     Artifact,
     ArtifactVersion,
     AuditLogEntry,
+    DiscordChannel,
+    DiscordInstall,
+    DiscordLinkCode,
+    DiscordMember,
+    DiscordRequest,
     Flow,
     LlmKey,
     MemoryFact,
@@ -30,6 +35,10 @@ from app.models import (
     Project,
     Run,
     Setting,
+    SlackChannel,
+    SlackInstall,
+    SlackPost,
+    SlackThread,
     Summon,
     Task,
     UsageRecord,
@@ -71,6 +80,17 @@ SCOPED: dict[type, Callable] = {
     WorkspaceInvite: lambda ws: WorkspaceInvite.workspace_id == ws,
     AuditLogEntry: lambda ws: AuditLogEntry.workspace_id == ws,
     Summon: lambda ws: Summon.workspace_id == ws,
+    SlackInstall: lambda ws: SlackInstall.workspace_id == ws,
+    DiscordInstall: lambda ws: DiscordInstall.workspace_id == ws,  # AD-156
+    DiscordChannel: lambda ws: DiscordChannel.project_id.in_(_projects(ws)),
+    DiscordMember: lambda ws: DiscordMember.install_id.in_(  # AD-157
+        select(DiscordInstall.id).where(DiscordInstall.workspace_id == ws)
+    ),
+    DiscordLinkCode: lambda ws: DiscordLinkCode.workspace_id == ws,
+    DiscordRequest: lambda ws: DiscordRequest.project_id.in_(_projects(ws)),
+    SlackChannel: lambda ws: SlackChannel.project_id.in_(_projects(ws)),
+    SlackThread: lambda ws: SlackThread.project_id.in_(_projects(ws)),
+    SlackPost: lambda ws: SlackPost.install_id.in_(select(SlackInstall.id).where(SlackInstall.workspace_id == ws)),
 }
 
 # Tables that aren't filtered, and why.
@@ -104,6 +124,15 @@ def bind_to_run(db: Session, run_id: int) -> None:
     message_id = db.scalar(select(Run.message_id).where(Run.id == run_id))
     if message_id is not None:
         bind_to_message(db, message_id)
+
+
+def bind_to_workflow_run(db: Session, run_id: int) -> None:
+    """AD-49: background work on a workflow run sees only that run's workspace."""
+    ws = db.scalar(
+        select(Project.workspace_id).join(WorkflowRun, WorkflowRun.project_id == Project.id).where(WorkflowRun.id == run_id)
+    )
+    if ws is not None:
+        db.info[WORKSPACE_KEY] = ws
 
 
 def _scope(state: ORMExecuteState) -> None:

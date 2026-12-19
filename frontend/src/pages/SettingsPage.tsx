@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { api, ApiError } from "@/lib/api";
 import type { KeyTestResult, LlmKey, Settings } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -13,8 +14,40 @@ export function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-6">
       <h1 className="text-2xl font-semibold">Settings</h1>
+      <Card className="flex items-center justify-between gap-4">
+        <div>
+          <h2 className="font-semibold">Connections</h2>
+          <ConnectionsSummary />
+        </div>
+        <Link to="/settings/connections" className="text-sm font-medium text-primary hover:underline">
+          Open connections
+        </Link>
+      </Card>
       <KeysSection />
       <SpendSection />
+    </div>
+  );
+}
+
+/** AD-114: how each connection stands, at a glance. AD-156 adds Discord once it's connected. */
+function ConnectionsSummary() {
+  const slack = useQuery({ queryKey: ["slack"], queryFn: api.slack.status });
+  const discord = useQuery({ queryKey: ["discord"], queryFn: api.discord.status });
+  const s = slack.data;
+  let text = "Connect Slack to talk to your agents there.";
+  if (s?.connected && s.status === "broken") text = "Slack needs reconnecting.";
+  else if (s?.connected) {
+    text = `Slack: connected to ${s.team_name || "your workspace"}`;
+    text += s.notify_channel_id ? `, notifications in #${s.notify_channel_name}.` : ".";
+  }
+  const d = discord.data;
+  let discordText = "";
+  if (d?.connected && d.status === "broken") discordText = "Discord needs reconnecting.";
+  else if (d?.connected) discordText = `Discord: connected to ${d.guild_name || "your server"}.`;
+  return (
+    <div className="text-sm text-muted-foreground">
+      <p>{text}</p>
+      {discordText && <p>{discordText}</p>}
     </div>
   );
 }

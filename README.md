@@ -4,24 +4,23 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key.
 
-> **Work in progress.** This README describes branch `AD-48-workflow-runner`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
+> **Work in progress.** This README describes branch `AD-65-launch-docs`, part of V2, stacked on the branches before it. It will be rewritten once V2 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-48: workflow runner**
+**AD-65: launch checklist and docs**
 
-Before: a workflow could be saved but not run.
+Before: setting up a hosted AgentDesk meant piecing it together from each branch's notes, and there was no guide for the people using it.
 
-After: AgentDesk runs a workflow's steps in order. Each step gets its text with the inputs and earlier outputs filled in, and its output is passed on to the steps after it. A three-step workflow runs end to end in the tests.
+After: three guides cover launch from start to finish, so a new person can set up an account and get going from the docs alone.
 
-- **Agent steps:** the named agent in the same project answers the step's text as one request. It sees its own instructions, the team rules and the project's memory, but not the chat. The call uses the project's key, counts toward the daily spend cap and records its tokens and cost.
-- **Run history:** each run keeps the definition and inputs it ran with, its status (`running`, `waiting`, `done`, `failed`) and its final output. Each step attempt keeps what it was given, what it gave back and any error.
-- **Failures:** a failed step stops the run with a message such as "Step 2 (outline) failed: ...", and later steps don't run. Missing or unknown inputs are refused before anything runs.
-- **Pausing:** a step can pause the run, and the run later carries on from that step without running the earlier ones again. Approval and webhook steps use this in AD-49.
-- **Code:** `app/workflows/engine.py`, `app/workflows/steps.py`, migration `0023_workflow_runs`.
-- **Tests:** `tests/test_workflow_runner.py` (17 tests).
+- **[Hosting AgentDesk](docs/hosting.md):** what it costs, the two secrets to make, the Render and Vercel steps, creating the owner account, inviting the team, Slack and Discord, and backups.
+- **[Using AgentDesk](docs/user-guide.md):** for everyone on the team: getting in with an invite, projects and agents, @ mentions and summons, tasks, approvals, workflows, roles, Slack, Discord and spending.
+- **[Launch checklist](docs/launch-checklist.md):** the things to tick off before inviting people, including creating the owner account straight away and testing a restore.
+- **First-run page:** the owner sign-up no longer says "for this computer", since a hosted AgentDesk isn't on one.
+- **Tests:** `backend/tests/test_docs.py` checks that the guides link only to files that exist, name every value Render and Vercel ask for, name only addresses the backend really serves, and are linked from this README.
 
 ## Built so far
 
@@ -147,6 +146,43 @@ V2, sprint 3 (workflow engine):
 
 1. AD-47: Workflow definition model
 2. AD-48: Workflow runner with steps
+3. AD-49: Step types: agent, webhook and approval
+4. AD-50: Run history and retries
+5. AD-51: Workflow engine tests
+6. AD-117: Workflow save, list, publish and test-run API
+
+V2, sprint 4 (visual builder):
+
+1. AD-112: Workflow list page
+2. AD-52: Visual canvas workflow builder
+3. AD-53: Node configuration panel
+4. AD-54: Save and publish workflows
+5. AD-55: Test run from the builder
+6. AD-56: Builder validation
+7. AD-113: Workflow run history view
+8. AD-132: Tests for the V2 workflow engine and builder
+
+V2, sprint 5 (Slack):
+
+1. AD-57: Slack app install and OAuth
+2. AD-58: Slack mentions go to the same router as the web chat, with replies in a thread.
+3. AD-59: approve or reject from Slack buttons, recorded in the approval log.
+4. AD-60: Slack threads and project chats stay in step, both ways.
+5. AD-61: new approvals and finished workflow runs are posted to a Slack channel you pick.
+6. AD-114: Settings > Connections shows each chat app and how it stands.
+
+V2, sprint 6 (Mobile and launch):
+
+1. AD-64: the chat and approvals screens fit a phone screen.
+2. AD-148: a hosted server's scheduled job takes the nightly backup through a protected endpoint.
+3. AD-149: on Postgres, backups are pg_dump files in an S3-compatible bucket, with a restore command.
+4. AD-66: a load test for the chat router, fixes for what broke under load, and a security checklist.
+5. AD-133: acceptance tests for V2 users, workspaces and Slack (WhatsApp was later set aside for Discord).
+6. AD-156: connect a Discord server and link its channels to projects (in place of WhatsApp).
+7. AD-157: /agentdesk ask in Discord reaches the same agents as the web, with replies back in Discord.
+8. AD-147: the backend deploys to Render as an always-on Docker service with Postgres, after CI passes.
+9. AD-146: the frontend deploys to Vercel and forwards /api to the Render backend with the proxy secret.
+10. AD-65: a hosting guide, a user guide and a launch checklist in docs/.
 
 ## Run it
 
@@ -176,7 +212,7 @@ The copy builds the Postgres database from the migrations, refuses one that alre
 
 ### Settings
 
-Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`, `AGENTDESK_SIGNUP`.
+Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`, `AGENTDESK_SIGNUP`, `AGENTDESK_PUBLIC_URL`, the `AGENTDESK_SLACK_` settings, the `AGENTDESK_DISCORD_` settings, `AGENTDESK_HOSTED`, `AGENTDESK_PROXY_SECRET` and `AGENTDESK_ALLOWED_HOSTS`.
 
 Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
 
@@ -203,4 +239,5 @@ Before the first `npm run e2e`, run `npx playwright install chromium`. The test 
 - `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
 - `TESTING.md` maps each testing ticket to its tests.
 - `python scripts/check_security_tests.py` (in `backend/`) checks that each security control has a test that fails without it.
-- CI runs four jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), backend-postgres (the same tests and migrations on Postgres 16), frontend (typecheck, ESLint, unit tests, build), and security (gitleaks, pip-audit, npm audit). Pushes to main also run the end-to-end browser test.
+- CI runs five jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), backend-postgres (the same tests and migrations on Postgres 18), frontend (typecheck, ESLint, unit tests, build), docker (builds the Render image and starts it against Postgres) and security (gitleaks, pip-audit, npm audit). Pushes to main also run the end-to-end browser test.
+- Hosting: [docs/hosting.md](docs/hosting.md) puts AgentDesk on Render and Vercel, [docs/launch-checklist.md](docs/launch-checklist.md) lists what to check before inviting people, and [docs/user-guide.md](docs/user-guide.md) is for everyone using it.

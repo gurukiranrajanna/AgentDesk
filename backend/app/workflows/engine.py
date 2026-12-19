@@ -7,15 +7,18 @@ An executor gets the step with its text already filled in and returns the step's
 - ``Pause`` when the step has to wait for the owner (approval steps, AD-49)
 
 Every attempt at a step leaves a row, so a run's history shows what each step was given and gave back.
+A failing agent or webhook step is tried again up to its ``retries``, and a failed run can be retried
+later from the step that failed, without running the steps before it again (AD-50).
 """
 import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app import untrusted
 from app.models import Project, WorkflowRun, WorkflowStepRun, utcnow
 from app.workflows.definition import MAX_TEXT, Definition, dump, load, render
 
@@ -25,11 +28,19 @@ MAX_OUTPUT = 50_000  # characters kept from one step's output
 
 
 class StepError(Exception):
-    """A step failed. The message is shown to the owner, so it never holds a secret."""
+    """A step failed. The message is shown to the owner, so it never holds a secret.
 
-    def __init__(self, message: str) -> None:
+    retryable is False when trying again at once can't help, such as a missing agent or key (AD-50).
+    """
+
+    def __init__(self, message: str, *, retryable: bool = True) -> None:
         super().__init__(message)
         self.message = message
+        self.retryable = retryable
+
+
+class NotRetryable(Exception):
+    """Only a failed run can be retried."""
 
 
 class Pause(Exception):
@@ -116,27 +127,35 @@ class Engine:
         outputs = self.outputs(run)
         start = len(outputs)  # steps run in order, so the finished ones are the first ones
         previous = outputs[definition.steps[start - 1].id] if start else ""
+        kinds = {step.id: step.type for step in definition.steps}
         run.status = "running"
         self.db.commit()
 
         for position in range(start, len(definition.steps)):
             step = definition.steps[position]
-            record = WorkflowStepRun(
-                run_id=run.id, position=position, step_id=step.id, step_type=step.type,
-                attempt=self._attempts(run, position) + 1, status="running",
-                input=render(step_text(step), inputs, outputs, previous), started_at=utcnow(),
-            )
-            self.db.add(record)
-            self.db.commit()
-            try:
-                output = self._execute(StepCall(self.db, project, run, record, step, record.input))
-            except Pause:
-                record.status = "waiting"
-                run.status = "waiting"
+            text = self._render(step, position, definition, kinds, inputs, outputs, previous)
+            tries = 0
+            while True:
+                tries += 1
+                record = WorkflowStepRun(
+                    run_id=run.id, position=position, step_id=step.id, step_type=step.type,
+                    attempt=self._attempts(run, position) + 1, status="running", input=text, started_at=utcnow(),
+                )
+                self.db.add(record)
                 self.db.commit()
-                return run
-            except StepError as exc:
-                return self._fail(run, record, position, step.id, exc.message)
+                try:
+                    output = self._execute(StepCall(self.db, project, run, record, step, record.input))
+                    break
+                except Pause:
+                    record.status = "waiting"
+                    run.status = "waiting"
+                    self.db.commit()
+                    return run
+                except StepError as exc:
+                    if exc.retryable and tries <= getattr(step, "retries", 0):
+                        self._fail_attempt(record, exc.message)  # AD-50: try again at once
+                        continue
+                    return self._fail(run, record, position, step.id, exc.message)
             record.output = output[:MAX_OUTPUT]
             record.status = "done"
             record.finished_at = utcnow()
@@ -149,6 +168,55 @@ class Engine:
         run.finished_at = utcnow()
         self.db.commit()
         return run
+
+    def retry(self, run: WorkflowRun) -> WorkflowRun:
+        """AD-50: try a failed run again from the step that failed. Earlier steps keep their outputs and
+        don't run again. Raises NotRetryable unless the run has failed (so two retries can't both start)."""
+        self.claim_retry(run)
+        return self.advance(run)
+
+    def claim_retry(self, run: WorkflowRun) -> None:
+        """Move a failed run back to running, once. Raises NotRetryable if it isn't failed (any more)."""
+        result = self.db.execute(
+            update(WorkflowRun)
+            .where(WorkflowRun.id == run.id, WorkflowRun.status == "failed")
+            .values(status="running", error="", finished_at=None)
+            .execution_options(synchronize_session=False)
+        )
+        if result.rowcount != 1:
+            self.db.rollback()
+            raise NotRetryable(f"Workflow run {run.id} hasn't failed, so there's nothing to retry.")
+        self.db.commit()
+        self.db.refresh(run)
+
+    def resume(self, record: WorkflowStepRun, approved: bool) -> WorkflowRun:
+        """AD-49: the owner decided on the approval a waiting step asked for. Approved carries the run on
+        from the next step; rejected stops it there."""
+        run = self.db.get(WorkflowRun, record.run_id)
+        if record.status != "waiting" or run.status != "waiting":
+            return run
+        if not approved:
+            return self._fail(run, record, record.position, record.step_id, "you rejected it, so the run stopped.")
+        record.status = "done"
+        record.output = "approved"
+        record.finished_at = utcnow()
+        self.db.commit()
+        return self.advance(run)
+
+    @staticmethod
+    def _render(step, position, definition, kinds, inputs, outputs, previous) -> str:
+        """Fill in a step's text. An agent sees a webhook step's output only as untrusted data (AD-76),
+        since it comes from outside AgentDesk."""
+        if step.type != "agent":
+            return render(step_text(step), inputs, outputs, previous)
+        shown = {
+            sid: untrusted.wrap(f"workflow step {sid}", out) if kinds.get(sid) == "webhook" else out
+            for sid, out in outputs.items()
+        }
+        before = definition.steps[position - 1] if position else None
+        if before is not None and before.type == "webhook":
+            previous = untrusted.wrap(f"workflow step {before.id}", previous)
+        return render(step_text(step), inputs, shown, previous)
 
     def outputs(self, run: WorkflowRun) -> dict[str, str]:
         """Each finished step's output by step id, from its latest successful attempt."""
@@ -176,6 +244,12 @@ class Engine:
             log.exception("workflow step %s of run %s failed", call.step.id, call.run.id)
             self.db.rollback()
             raise StepError("something unexpected went wrong.") from None
+
+    def _fail_attempt(self, record: WorkflowStepRun, error: str) -> None:
+        record.status = "failed"
+        record.error = error
+        record.finished_at = utcnow()
+        self.db.commit()
 
     def _fail(self, run: WorkflowRun, record: WorkflowStepRun, position: int, step_id: str, error: str) -> WorkflowRun:
         now = utcnow()
