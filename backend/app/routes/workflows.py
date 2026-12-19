@@ -15,7 +15,7 @@ from app.permissions import require
 from app.routes.projects import get_project
 from app.schemas import FLOW_NAME, In, WorkflowOut, WorkflowRunDetail
 from app.workflows import store
-from app.workflows.definition import AgentStep, Definition, WebhookStep, dump, load
+from app.workflows.definition import AgentStep, Definition, WebhookStep, dump, layout_problems, load
 from app.workflows.engine import InputError
 from app.workflows.steps import engine_for
 
@@ -79,6 +79,9 @@ def publish_problems(db: Session, workflow: Workflow, definition: Definition, se
                 flows.check_url(step.url, settings.flow_allowed_hosts)
             except flows.UrlNotAllowed as exc:
                 problems.append({"field": field, "message": f"Step {n} ({step.id}): {exc}"})
+    for index, message in layout_problems(definition):
+        field = "definition.layout.edges" if index is None else f"definition.steps.{index}"
+        problems.append({"field": field, "message": message})
     return problems
 
 
