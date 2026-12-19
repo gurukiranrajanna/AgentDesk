@@ -14,7 +14,7 @@ from app.auth import Membership, current_membership, require_owner
 from app.chat.service import dispatch
 from app.deps import get_db
 from app.errors import ApiError, not_found
-from app.models import Message, Task
+from app.models import Message, SlackThread, Task
 from app.routes.projects import get_project
 from app.schemas import MessageCreate, MessageOut, MessagePage
 
@@ -61,14 +61,29 @@ def post_message(
                 422, "validation_error", "The task must belong to this project.",
                 [{"field": "task_id", "message": f"Task {body.task_id} is not in this project."}],
             )
+    if body.slack_thread_id is not None:
+        thread = db.get(SlackThread, body.slack_thread_id)
+        if thread is None or thread.project_id != project_id:
+            raise ApiError(
+                422, "validation_error", "The Slack thread must belong to this project.",
+                [{"field": "slack_thread_id", "message": f"Slack thread {body.slack_thread_id} is not in this project."}],
+            )
     message = Message(
-        project_id=project_id, sender_type="user", content=body.content, task_id=body.task_id, user_id=m.user.id
+        project_id=project_id, sender_type="user", content=body.content, task_id=body.task_id, user_id=m.user.id,
+        slack_thread_id=body.slack_thread_id,
     )
     db.add(message)
     db.commit()
     request.app.state.streams.open(message.id)  # open now, so a browser that connects right away sees it all
-    background.add_task(dispatch, request.app.state, message.id)
+    background.add_task(answer, request.app.state, message.id)
     return message
+
+
+async def answer(state, message_id: int) -> None:
+    """AD-66: run the chat work on its own threads, so waiting messages never hold the threads page loads use."""
+    if state.chat_limiter is None:
+        state.chat_limiter = anyio.CapacityLimiter(state.settings.chat_workers)
+    await anyio.to_thread.run_sync(dispatch, state, message_id, limiter=state.chat_limiter)
 
 
 HEARTBEAT_SECONDS = 15.0
@@ -81,6 +96,7 @@ async def stream_message(project_id: int, message_id: int, request: Request, db:
     if message is None or message.project_id != project_id:
         raise not_found("Message", message_id)
     stream = request.app.state.streams.get(message_id)
+    db.close()  # AD-66: give the connection back; the stream can stay open for minutes
 
     async def events():
         if stream is None:  # finished before this server started, or long ago
@@ -88,7 +104,7 @@ async def stream_message(project_id: int, message_id: int, request: Request, db:
             return
         seen = 0
         while True:
-            new, done = await anyio.to_thread.run_sync(stream.wait, seen, HEARTBEAT_SECONDS)
+            new, done = await stream.wait_async(seen, HEARTBEAT_SECONDS)
             for event in new:
                 yield event.sse()
             seen += len(new)

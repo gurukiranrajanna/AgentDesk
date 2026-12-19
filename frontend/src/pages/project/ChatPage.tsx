@@ -25,6 +25,8 @@ export function ChatPage() {
   const agents = useAgents(pid);
   const approvals = useProjectApprovals(pid);
   const stream = useProjectStream();
+  // AD-60: while set, what you send goes to that Slack thread too.
+  const [slackThread, setSlackThread] = useState<number | null>(null);
   const pages = useInfiniteQuery({
     queryKey: messagesKey(pid),
     queryFn: ({ pageParam }) => api.messages.list(pid, pageParam),
@@ -64,7 +66,7 @@ export function ChatPage() {
   return (
     <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-auto px-6 py-5" aria-live="polite">
+        <div className="min-h-0 flex-1 overflow-auto px-3 py-5 sm:px-6" aria-live="polite">
           <div className="mx-auto max-w-3xl">
             {pages.hasNextPage && (
               <div className="mb-4 text-center">
@@ -84,6 +86,7 @@ export function ChatPage() {
                   message={m}
                   agent={m.agent_id ? byId.get(m.agent_id) : undefined}
                   approval={m.approval_id ? approvalById.get(m.approval_id) : undefined}
+                  onReplyInSlack={m.slack_thread_id ? () => setSlackThread(m.slack_thread_id ?? null) : undefined}
                 >
                   {m.sender_type === "user" && <MessageRuns pid={pid} messageId={m.id} agents={byId} />}
                 </MessageItem>
@@ -99,7 +102,13 @@ export function ChatPage() {
             <div ref={bottom} />
           </div>
         </div>
-        <Composer pid={pid} agents={agents.data ?? []} onSent={stream.follow} />
+        <Composer
+          pid={pid}
+          agents={agents.data ?? []}
+          onSent={stream.follow}
+          slackThread={slackThread}
+          onLeaveSlack={() => setSlackThread(null)}
+        />
       </div>
       <ActivityPanel pid={pid} live={stream.live} agents={byId} approvals={approvals.data ?? []} />
     </div>
@@ -108,26 +117,45 @@ export function ChatPage() {
 
 const bodyText = "whitespace-pre-wrap break-words text-sm leading-relaxed";
 
+/** AD-60: this message is part of a Slack thread. Replying here sends your message there too. */
+function SlackMark({ onReply }: { onReply?: () => void }) {
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 text-xs">
+      <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-muted-foreground">Slack</span>
+      {onReply && (
+        <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={onReply}>
+          Reply in Slack thread
+        </button>
+      )}
+    </span>
+  );
+}
+
 export function MessageItem({
   message,
   agent,
   approval,
+  onReplyInSlack,
   children,
 }: {
   message: Message;
   agent?: Agent;
   approval?: Approval;
+  onReplyInSlack?: () => void;
   children?: React.ReactNode;
 }) {
   const time = (
-    <time className="shrink-0 text-xs text-muted-foreground" dateTime={message.created_at}>
-      {formatTime(message.created_at)}
-    </time>
+    <>
+      {message.slack_thread_id ? <SlackMark onReply={onReplyInSlack} /> : null}
+      <time className="shrink-0 text-xs text-muted-foreground" dateTime={message.created_at}>
+        {formatTime(message.created_at)}
+      </time>
+    </>
   );
 
   if (message.sender_type === "user") {
     return (
-      <li aria-label={`Message ${message.id}`} className="ml-auto w-fit max-w-[80%] rounded-2xl rounded-br-md bg-accent px-4 py-2.5">
+      <li aria-label={`Message ${message.id}`} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md sm:max-w-[80%] bg-accent px-4 py-2.5">
         <p className={bodyText}>{message.content}</p>
         <div className="mt-1 flex items-center justify-end gap-2">
           <span className="text-xs font-medium text-foreground/70">You</span>
@@ -141,7 +169,7 @@ export function MessageItem({
   // An agent asked for a go-ahead: show it as a card you can answer right here.
   if (message.approval_id) {
     return (
-      <li aria-label={`Message ${message.id}`} className="mr-12 flex gap-3">
+      <li aria-label={`Message ${message.id}`} className="flex gap-3 sm:mr-12">
         <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning text-primary-foreground">
           <Lock className="size-4" />
         </span>
@@ -160,7 +188,7 @@ export function MessageItem({
 
   const isAgent = message.sender_type === "agent";
   return (
-    <li aria-label={`Message ${message.id}`} className="mr-12 flex gap-3">
+    <li aria-label={`Message ${message.id}`} className="flex gap-3 sm:mr-12">
       {isAgent && agent ? (
         <AgentAvatar agent={agent} />
       ) : (
@@ -262,7 +290,7 @@ function MessageRuns({ pid, messageId, agents }: { pid: number; messageId: numbe
 function LiveReply({ run, agent, onDismiss }: { run: LiveRun; agent?: Agent; onDismiss: () => void }) {
   const failed = run.status === "failed";
   return (
-    <li aria-label={`Reply from @${run.handle}`} className="mr-12 flex gap-3">
+    <li aria-label={`Reply from @${run.handle}`} className="flex gap-3 sm:mr-12">
       {agent ? <AgentAvatar agent={agent} /> : <span aria-hidden="true" className="size-8 shrink-0 rounded-full bg-muted" />}
       <div
         className={cn(
@@ -421,7 +449,19 @@ export function mentionOptions(agents: Agent[], flows: Flow[], query: string, ot
   return [...here, ...elsewhere].slice(0, MAX_OPTIONS);
 }
 
-function Composer({ pid, agents, onSent }: { pid: number; agents: Agent[]; onSent: (messageId: number) => void }) {
+function Composer({
+  pid,
+  agents,
+  onSent,
+  slackThread = null,
+  onLeaveSlack,
+}: {
+  pid: number;
+  agents: Agent[];
+  onSent: (messageId: number) => void;
+  slackThread?: number | null;
+  onLeaveSlack?: () => void;
+}) {
   const client = useQueryClient();
   const flows = useFlows(pid);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -438,7 +478,7 @@ function Composer({ pid, agents, onSent }: { pid: number; agents: Agent[]; onSen
   const current = open ? options[Math.min(active, options.length - 1)] : undefined;
 
   const send = useMutation({
-    mutationFn: (content: string) => api.messages.send(pid, content),
+    mutationFn: (content: string) => api.messages.send(pid, content, undefined, slackThread ?? undefined),
     onSuccess: (message, content) => {
       if (content === text.trim()) {
         setText("");
@@ -496,16 +536,24 @@ function Composer({ pid, agents, onSent }: { pid: number; agents: Agent[]; onSen
   const syncCaret = () => setCaret(box.current?.selectionStart ?? text.length);
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-2 px-6 pb-5">
+    <div className="mx-auto w-full max-w-3xl space-y-2 px-3 pb-3 sm:px-6 sm:pb-5">
       <ErrorNote error={send.error} />
       <FlowLauncher pid={pid} busy={send.isPending} onStart={(content) => send.mutate(content)} />
+      {slackThread !== null && (
+        <div role="status" className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-xs">
+          <span>Replying in the Slack thread. What you send goes to Slack too.</span>
+          <button type="button" className="ml-auto text-primary underline-offset-2 hover:underline" onClick={onLeaveSlack}>
+            Stop replying in Slack
+          </button>
+        </div>
+      )}
       <form onSubmit={submit} className="relative rounded-2xl border border-border bg-surface p-3 focus-within:border-primary/60">
         {open && (
           <ul
             id="mention-options"
             role="listbox"
             aria-label="Mention an agent or flow"
-            className="absolute bottom-full left-0 z-10 mb-2 w-80 space-y-0.5 rounded-xl border border-border bg-surface p-1.5 shadow-xl shadow-black/40"
+            className="absolute bottom-full left-0 z-10 mb-2 w-80 max-w-full space-y-0.5 rounded-xl border border-border bg-surface p-1.5 shadow-xl shadow-black/40"
           >
             {options.map((o) => (
               <li
