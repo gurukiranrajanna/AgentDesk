@@ -9,6 +9,7 @@ const STEP_KEYS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowR
 const NUDGE = 16;
 
 export type StepMark = "failed" | "done" | "problem";
+const markText: Record<StepMark, string> = { failed: "Failed", done: "Done", problem: "Needs fixing" };
 
 /**
  * The workflow drawn as boxes and arrows (AD-52). Drag a step by its title, or focus it and use the arrow keys.
@@ -192,7 +193,10 @@ function Node({
           <Trash2 className="size-3.5" aria-hidden="true" />
         </button>
       </div>
-      <p className="truncate px-3 py-2 text-xs text-muted-foreground">{stepSummary(step)}</p>
+      <p className="truncate px-3 py-2 text-xs text-muted-foreground">
+        {mark && <span className="sr-only">{markText[mark]}. </span>}
+        {stepSummary(step)}
+      </p>
       <button
         type="button"
         aria-label={`Arrow into ${label}`}

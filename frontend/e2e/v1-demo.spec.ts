@@ -78,6 +78,31 @@ test("owner runs the software-team demo", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Done" }).getByRole("article", { name: "Write the launch post" })).toBeVisible();
   await expect(page.getByLabel("Project summary")).toContainText("0 open tasks");
 
+  // 8b. At phone width (AD-64): the chat and approvals fit the screen, and the sidebar opens as a menu.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sideways = () =>
+    page.evaluate(
+      () =>
+        [...document.querySelectorAll("main, main *")].filter((el) => {
+          const scrolls = el.tagName === "MAIN" || /auto|scroll/.test(getComputedStyle(el).overflowX);
+          return scrolls && el.scrollWidth > el.clientWidth + 1;
+        }).length,
+    );
+  await page.goto(projectUrl);
+  await expect(page.getByLabel("Message", { exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Messages" }).getByText("@ceo asks for your approval: publish the launch post")).toBeVisible();
+  expect(await sideways()).toBe(0);
+  await expect(page.getByRole("navigation", { name: "Project sections" })).toBeHidden();
+  await page.getByRole("button", { name: "Open project menu" }).click();
+  const menu = page.getByRole("dialog", { name: "Project menu" });
+  await menu.getByRole("link", { name: "Board" }).click();
+  await expect(menu).toBeHidden();
+  await expect(page).toHaveURL(/\/board$/);
+  await page.getByRole("link", { name: "Approvals" }).click();
+  await expect(page.getByRole("listitem", { name: "publish the launch post" }).first()).toBeVisible();
+  expect(await sideways()).toBe(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
   // 9. Sign out; the project needs a sign-in again.
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.goto(projectUrl);

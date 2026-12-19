@@ -1,15 +1,18 @@
 import { Link, Outlet } from "react-router-dom";
 
-/** The frame around every signed-in page: a slim rail on the left and the page beside it. */
+/** The frame around every signed-in page: a slim rail on the left and the page beside it. On a phone the rail is a bar along the bottom (AD-64). */
 export function AppShell({ actions }: { actions?: React.ReactNode }) {
   return (
-    <div className="flex h-full">
-      <nav aria-label="App" className="flex w-16 shrink-0 flex-col items-center gap-1 border-r border-border bg-rail py-4">
+    <div className="flex h-full flex-col-reverse md:flex-row">
+      <nav
+        aria-label="App"
+        className="flex h-16 w-full shrink-0 flex-row items-center justify-around gap-1 overflow-x-auto border-t border-border bg-rail px-2 md:h-auto md:w-16 md:flex-col md:justify-start md:overflow-visible md:border-t-0 md:border-r md:px-0 md:py-4"
+      >
         <Link
           to="/"
           aria-label="AgentDesk"
           title="Projects"
-          className="mb-4 flex size-9 items-center justify-center rounded-[10px] bg-primary text-sm font-bold text-primary-foreground"
+          className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary text-sm font-bold text-primary-foreground md:mb-4"
         >
           AD
         </Link>

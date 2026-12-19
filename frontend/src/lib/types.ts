@@ -110,6 +110,7 @@ export interface Message {
   created_at: string;
   task_id: number | null;
   approval_id: number | null;
+  slack_thread_id?: number | null; // AD-60: part of a Slack thread
 }
 
 export interface MessagePage {
@@ -206,6 +207,8 @@ export interface Approval {
   artifact_id: number | null;
   created_at: string;
   decided_at: string | null;
+  decided_by_email?: string | null; // AD-59
+  decided_via?: "web" | "slack" | null;
 }
 
 export interface FlowInput {
@@ -318,4 +321,131 @@ export interface Workflow {
   has_unpublished_changes: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export type WorkflowRunStatus = "running" | "waiting" | "done" | "failed";
+
+/** One attempt at one step of a workflow run (AD-50). */
+export interface WorkflowStepRun {
+  id: number;
+  position: number;
+  step_id: string;
+  step_type: WorkflowStepType;
+  attempt: number;
+  status: "running" | "waiting" | "done" | "failed";
+  input: string;
+  output: string;
+  error: string;
+  agent_id: number | null;
+  model: string;
+  tokens_in: number;
+  tokens_out: number;
+  cost_usd: number;
+  approval_id: number | null;
+  started_at: string;
+  finished_at: string | null;
+}
+
+export interface WorkflowRun {
+  id: number;
+  project_id: number;
+  workflow_id: number | null;
+  workflow_name: string;
+  status: WorkflowRunStatus;
+  test: boolean;
+  inputs: Record<string, string>;
+  output: string;
+  error: string;
+  message_id: number | null;
+  started_by_user_id: number | null;
+  created_at: string;
+  finished_at: string | null;
+}
+
+export interface WorkflowRunDetail extends WorkflowRun {
+  steps: WorkflowStepRun[];
+}
+
+export interface WorkflowRunPage {
+  items: WorkflowRun[];
+  next_before_id: number | null;
+}
+
+/** AD-57: the workspace's Slack connection. */
+export interface SlackStatus {
+  configured: boolean;
+  connected: boolean;
+  status: "active" | "broken" | null;
+  team_name: string;
+  error: string;
+  connected_at: string | null;
+  can_manage: boolean;
+  /** AD-61: where new approvals and finished workflow runs are posted, if anywhere. */
+  notify_channel_id: string | null;
+  notify_channel_name: string;
+}
+
+export interface SlackNotify {
+  channel_id: string | null;
+  channel_name: string;
+  bot_in_channel: boolean;
+}
+
+/** A Slack channel AgentDesk can see, and the project it is linked to (AD-58). */
+export interface SlackChannel {
+  id: string;
+  name: string;
+  is_private: boolean;
+  project_id: number | null;
+}
+
+export interface SlackLink {
+  project_id: number;
+  channel_id: string;
+  channel_name: string;
+  bot_in_channel: boolean;
+}
+
+/** AD-156: the workspace's Discord server, connected in place of WhatsApp. */
+export interface DiscordStatus {
+  configured: boolean;
+  connected: boolean;
+  status: "active" | "broken" | null;
+  guild_id: string;
+  guild_name: string;
+  error: string;
+  connected_at: string | null;
+  /** Discord's page to add the bot to a server. Empty until Discord is set up on the server. */
+  invite_url: string;
+  can_manage: boolean;
+}
+
+/** A Discord server the bot is in; taken means another AgentDesk workspace has it. */
+export interface DiscordServer {
+  id: string;
+  name: string;
+  taken: boolean;
+}
+
+export interface DiscordChannel {
+  id: string;
+  name: string;
+  project_id: number | null;
+}
+
+export interface DiscordLink {
+  project_id: number;
+  channel_id: string;
+  channel_name: string;
+}
+
+/** AD-157: the code a member types as /agentdesk link in Discord. */
+export interface DiscordLinkCode {
+  code: string;
+  expires_at: string;
+}
+
+export interface DiscordMe {
+  linked: boolean;
+  discord_username: string;
 }

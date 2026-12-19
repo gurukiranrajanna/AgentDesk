@@ -133,3 +133,34 @@ def test_a_definition_without_a_layout_saves_no_layout():
 def test_a_layout_must_match_the_steps(layout, message):
     with pytest.raises(ValidationError, match=message):
         wd.Definition.model_validate(_with_layout(layout))
+
+
+# AD-56: publishing checks the arrows
+
+
+def _problems(*edges):
+    return wd.layout_problems(wd.Definition.model_validate(_with_layout({"edges": [list(e) for e in edges]})))
+
+
+def test_arrows_in_step_order_have_no_problems():
+    a, b, c = (s["id"] for s in EXAMPLE["steps"])
+    assert _problems((b, c), (a, b)) == []
+    assert wd.layout_problems(wd.Definition.model_validate(EXAMPLE)) == []
+
+
+def test_a_loop_is_named_step_by_step():
+    a, b, c = (s["id"] for s in EXAMPLE["steps"])
+    [(index, message)] = _problems((a, b), (b, c), (c, b))
+    assert index is None and f"({b} → {c} → {b})" in message
+
+
+def test_loose_steps_are_flagged_by_position():
+    a, b, c = (s["id"] for s in EXAMPLE["steps"])
+    assert _problems((a, b)) == [(2, f"Step 3 ({c}) isn't joined to the other steps.")]
+    assert [i for i, _ in _problems()] == [0, 1, 2]
+
+
+def test_arrows_that_skip_or_reverse_steps_are_flagged():
+    a, b, c = (s["id"] for s in EXAMPLE["steps"])
+    [(index, message)] = _problems((a, c), (c, b))
+    assert index is None and "one line" in message
