@@ -11,13 +11,13 @@ import json
 from sqlalchemy import event, inspect, select
 from sqlalchemy.orm import Session
 
-from app.models import AuditLogEntry, UsageRecord
+from app.models import AuditLogEntry, Summon, UsageRecord, WorkflowRun, WorkflowStepRun
 
 ACTOR_KEY = "audit_user_id"
 WORKSPACE_KEY = "workspace_id"  # shared with app/tenancy.py
 
 # The log itself, and spend metering that a run writes alongside its own (logged) change.
-NOT_AUDITED = (AuditLogEntry, UsageRecord)
+NOT_AUDITED = (AuditLogEntry, Summon, UsageRecord, WorkflowRun, WorkflowStepRun)  # logs of their own
 
 _installed = False
 

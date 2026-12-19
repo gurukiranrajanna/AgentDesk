@@ -5,6 +5,8 @@ a run starting, reply tokens, a run finishing, new messages, and done. A
 browser can connect after posting and still sees everything from the start,
 because the stream replays what it already has before waiting for more.
 """
+import asyncio
+import contextlib
 import json
 import threading
 from collections import OrderedDict
@@ -26,11 +28,19 @@ class MessageStream:
     events: list[Event] = field(default_factory=list)
     done: bool = False
     _cond: threading.Condition = field(default_factory=threading.Condition)
+    # AD-66: browsers waiting in the event loop, woken from the chat worker's thread.
+    _waiters: list[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = field(default_factory=list)
+
+    def _wake(self) -> None:
+        for loop, ev in self._waiters:
+            with contextlib.suppress(RuntimeError):  # that loop has closed
+                loop.call_soon_threadsafe(ev.set)
 
     def publish(self, name: str, data: dict[str, Any]) -> None:
         with self._cond:
             self.events.append(Event(name, data))
             self._cond.notify_all()
+            self._wake()
 
     def close(self) -> None:
         with self._cond:
@@ -38,12 +48,30 @@ class MessageStream:
                 self.events.append(Event("done", {}))
                 self.done = True
             self._cond.notify_all()
+            self._wake()
 
     def wait(self, seen: int, timeout: float) -> tuple[list[Event], bool]:
         """Events after the first `seen`, waiting up to timeout for one. Also says whether the stream is done."""
         with self._cond:
             if len(self.events) <= seen and not self.done:
                 self._cond.wait(timeout)
+            return self.events[seen:], self.done
+
+    async def wait_async(self, seen: int, timeout: float) -> tuple[list[Event], bool]:
+        """Like wait, but without holding a worker thread while nothing happens (AD-66)."""
+        ev = asyncio.Event()
+        waiter = (asyncio.get_running_loop(), ev)
+        with self._cond:
+            if len(self.events) > seen or self.done:
+                return self.events[seen:], self.done
+            self._waiters.append(waiter)
+        try:
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(ev.wait(), timeout)
+        finally:
+            with self._cond:
+                self._waiters.remove(waiter)
+        with self._cond:
             return self.events[seen:], self.done
 
 
