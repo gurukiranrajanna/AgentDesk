@@ -81,9 +81,14 @@ def webhook_headers(secret: str | None) -> dict[str, str]:
 
 def read_inputs(flow: Flow, text: str) -> dict[str, str]:
     """Pick the flow's inputs out of the message, written one per line as "name: value" (AD-120)."""
+    return read_named_inputs(flow.name, flow.input_list, text)
+
+
+def read_named_inputs(flow_name: str, specs: list[dict], text: str) -> dict[str, str]:
+    """The same for any list of declared inputs; a workflow's too (AD-117)."""
     values: dict[str, str] = {}
     missing: list[str] = []
-    for spec in flow.input_list:
+    for spec in specs:
         name = str(spec.get("name", ""))
         if not name:
             continue
@@ -95,7 +100,7 @@ def read_inputs(flow: Flow, text: str) -> dict[str, str]:
     if missing:
         example = "\n".join(f"{m}: ..." for m in missing)
         raise FlowUnavailable(
-            flow.name, f"it needs {', '.join(missing)}. Add a line for each, like:\n{example}"
+            flow_name, f"it needs {', '.join(missing)}. Add a line for each, like:\n{example}"
         )
     return values
 

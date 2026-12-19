@@ -15,7 +15,7 @@ from sqlalchemy import select, update
 
 from app.chat.routing import AgentTarget, UnknownTarget, route
 from app.db import Base
-from app.models import Agent, LlmKey, Project, Run, User
+from app.models import Agent, LlmKey, Project, Run, User, WorkflowRun
 from app.tenancy import INSTANCE_WIDE, SCOPED, bind, bind_to_message
 from app.workspaces import create_workspace
 
@@ -24,6 +24,8 @@ BOB = {"email": "bob@example.com", "password": "bob has a long password"}
 
 # A body each write route accepts, so the sweep reaches the workspace check and not validation.
 BODIES = {
+    ("PUT", "/api/projects/{project_id}/slack-channel"): {"channel_id": None},
+    ("PUT", "/api/projects/{project_id}/discord-channel"): {"channel_id": None},
     ("PATCH", "/api/projects/{project_id}"): {"name": "Taken"},
     ("POST", "/api/projects/{project_id}/agents"): {"name": "Spy", "handle": "spy"},
     ("PATCH", "/api/projects/{project_id}/agents/{agent_id}"): {"name": "Taken"},
@@ -39,6 +41,9 @@ BODIES = {
     ("POST", "/api/projects/{project_id}/flows/starter/{template}"): {"webhook_url": "https://n8n.example.com/x"},
     ("PATCH", "/api/projects/{project_id}/flows/{flow_id}"): {"description": "Taken"},
     ("PATCH", "/api/workspace/members/{user_id}"): {"role": "member"},
+    ("POST", "/api/projects/{project_id}/workflows"): {"name": "spy"},
+    ("PATCH", "/api/workflows/{workflow_id}"): {"description": "Taken"},
+    ("POST", "/api/workflows/{workflow_id}/test-run"): {"inputs": {}},
 }
 # Routes whose path value isn't an id from the database.
 NOT_ID_ROUTES = {"/api/invites/{token}"}
@@ -53,6 +58,7 @@ def alice_world(app, owner_client):
     agent = c.post(f"/api/projects/{pid}/agents", json={"name": f"{SECRET} CEO", "handle": "ceo"}).json()
     flow = c.post(f"/api/projects/{pid}/flows", json={"name": "standup", "webhook_url": "https://n8n.example.com/a",
                                                       "description": SECRET}).json()
+    workflow = c.post(f"/api/projects/{pid}/workflows", json={"name": "digest", "description": SECRET}).json()
     task = c.post(f"/api/projects/{pid}/tasks", json={"title": f"{SECRET} task"}).json()
     art = c.post(f"/api/projects/{pid}/artifacts", json={"title": f"{SECRET} spec", "content": SECRET}).json()
     c.post(f"/api/projects/{pid}/artifacts/{art['id']}/state", json={"state": "reviewed"})
@@ -60,16 +66,20 @@ def alice_world(app, owner_client):
     fact = c.post(f"/api/projects/{pid}/memory", json={"content": f"{SECRET} fact"}).json()
     msg = c.post(f"/api/projects/{pid}/messages", json={"content": f"@ceo {SECRET} hello"}).json()
     run = c.get(f"/api/projects/{pid}/runs").json()[0]
+    invite = c.post("/api/workspace/invites", json={"email": "friend@example.com"}).json()
     with app.state.db.SessionLocal() as s:
         alice = s.scalars(select(User).order_by(User.id)).first()
         key = LlmKey(user_id=alice.id, encrypted_key="enc", last4="aaaa", is_default=True)
         s.add(key)
+        workflow_run = WorkflowRun(project_id=pid, workflow_name=f"{SECRET} flow", definition="{}", status="failed")
+        s.add(workflow_run)
         s.commit()
-        key_id, alice_id = key.id, alice.id
+        key_id, alice_id, workflow_run_id = key.id, alice.id, workflow_run.id
     return {
         "project_id": pid, "agent_id": agent["id"], "flow_id": flow["id"], "task_id": task["id"],
         "artifact_id": art["id"], "number": 1, "approval_id": approval, "fact_id": fact["id"],
         "message_id": msg["id"], "run_id": run["id"], "key_id": key_id, "user_id": alice_id,
+        "invite_id": invite["id"], "workflow_run_id": workflow_run_id, "workflow_id": workflow["id"],
         "workspace_id": c.get("/api/workspace").json()["id"], "template": None,
     }
 
@@ -136,6 +146,7 @@ def test_nothing_in_workspace_a_changed(app, alice_world, bob, owner_client):
     approvals = owner_client.get(f"/api/projects/{pid}/approvals").json()
     assert [a["status"] for a in approvals] == ["pending"]
     assert [m["email"] for m in owner_client.get("/api/workspace").json()["members"]] == ["owner@example.com"]
+    assert [i["status"] for i in owner_client.get("/api/workspace/invites").json()] == ["valid"]
 
 
 def test_install_wide_steps_need_the_install_admin(app, alice_world, bob, owner_client):

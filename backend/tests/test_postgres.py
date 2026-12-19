@@ -114,7 +114,7 @@ def test_suite_database_is_postgres(db_url):
 
 
 @pg_only
-def test_backups_say_they_need_sqlite_on_postgres(owner_client):
+def test_backups_on_postgres_say_they_need_a_bucket(owner_client):
     r = owner_client.post("/api/backups")
     assert r.status_code == 409
-    assert "SQLite" in r.json()["error"]["message"]
+    assert "AGENTDESK_BACKUP_S3_BUCKET" in r.json()["error"]["message"]  # AD-149
