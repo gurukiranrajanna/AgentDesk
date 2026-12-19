@@ -14,12 +14,14 @@ from app.chat.mentions import project_slug
 from app.chat.routing import AgentTarget, FlowTarget, Target, UnknownTarget, route
 from app.config import Settings
 from app.crypto import KeyCipher
+from app.discord import sync as discord_sync
 from app.flow_client import FlowCallError, call_webhook
 from app.keys import key_for_project
 from app.models import Agent, Artifact, Flow, Message, Project, Run, utcnow
 from app.redact import redact
 from app.runners import RunnerError, RunRequest, Turn, Usage
 from app.runners.factory import RunnerFactory
+from app.slack import sync as slack_sync
 from app.templates import TEAM_RULES
 from app.usage import record_usage, spend_today_micros
 
@@ -194,7 +196,62 @@ class ChatService:
         self.db.add(run)
         self.db.commit()
         self.emit("run", {"run_id": run.id, "agent_id": None, "handle": f"flow:{name}", "depth": depth})
+        from app.workflows import store
+
+        workflow = store.published(self.db, trigger.project_id, name)
+        if workflow is not None:
+            return self._start_workflow(run, trigger, workflow)  # AD-117: the project's own workflow
         return self._call_flow(run, trigger, name, approved=False)
+
+    def _start_workflow(self, run: Run, trigger: Message, workflow) -> Message | None:
+        """AD-117: run a published workflow from chat, with inputs read from the message like a flow's."""
+        from app.workflows.definition import load
+        from app.workflows.engine import Engine, InputError
+        from app.workflows.steps import executors
+
+        definition = load(workflow.published_definition)
+        try:
+            specs = [i.model_dump() for i in definition.inputs]
+            inputs = flows.read_named_inputs(workflow.name, specs, trigger.content)
+            engine = Engine(self.db, executors(self.runner_factory, self.cipher, self.defaults, self.flow_transport))
+            workflow_run = engine.start(
+                self.db.get(Project, trigger.project_id), definition, inputs, name=workflow.name,
+                workflow_id=workflow.id, message_id=trigger.id, user_id=self.requester_user_id,
+            )
+        except flows.FlowUnavailable as exc:
+            return self._fail_flow(run, workflow.name, exc.reason)
+        except InputError as exc:
+            return self._fail_flow(run, workflow.name, str(exc))
+        run.workflow_run_id = workflow_run.id
+        self.db.commit()
+        return self.workflow_outcome(run, workflow_run)
+
+    def workflow_outcome(self, run: Run, workflow_run) -> Message | None:
+        """Show where a workflow started from chat stands: its result, its error, or that it waits."""
+        name = workflow_run.workflow_name
+        if workflow_run.status == "failed":
+            return self._fail_flow(run, name, workflow_run.error)
+        if workflow_run.status != "done":
+            run.status = "queued"  # waiting for the owner, like a paused flow (AD-76)
+            run.finished_at = None
+            self.db.commit()
+            self.emit("run_done", {"run_id": run.id, "status": "queued", "reply_message_id": None, "error": ""})
+            return None
+        reply = Message(
+            project_id=run.message.project_id, sender_type="system",
+            content=f"@flow:{name} finished:\n\n{workflow_run.output}", task_id=run.task_id,
+        )
+        self.db.add(reply)
+        self.db.flush()
+        run.reply_message_id = reply.id
+        run.output = workflow_run.output
+        run.error = ""
+        run.status = "done"
+        run.finished_at = utcnow()
+        self.db.commit()
+        self.emit("run_done", {"run_id": run.id, "status": "done", "reply_message_id": reply.id, "error": ""})
+        self.emit_message(reply)
+        return reply
 
     def resume_flow(self, run_id: int) -> Message | None:
         """AD-76: the owner approved a paused flow run; check it again and call it."""
@@ -309,20 +366,7 @@ class ChatService:
 
     def cap_message(self) -> str | None:
         """AD-80: a message to show when today's spend has reached the daily cap, else None."""
-        if self.defaults is None:
-            return None
-        current = owner_settings.load(self.db, self.defaults)
-        cap = current.cap_micros
-        if cap is None:
-            return None
-        spent = spend_today_micros(self.db, current.timezone)
-        if spent < cap:
-            return None
-        return (
-            f"Today's spend of ${spent / 1_000_000:.2f} has reached the daily cap of "
-            f"${cap / 1_000_000:.2f}, so new agent runs are paused until tomorrow "
-            f"({current.timezone}). Raise the cap in Settings to carry on today."
-        )
+        return daily_cap_message(self.db, self.defaults)
 
     def _charge(self, run: Run, key_id: int, model: str, usage: Usage) -> None:
         """AD-85: put the call's tokens and cost on the run, and log it for the daily cap (AD-73)."""
@@ -337,6 +381,7 @@ class ChatService:
             "id": message.id, "project_id": message.project_id, "sender_type": message.sender_type,
             "agent_id": message.agent_id, "content": message.content, "created_at": message.created_at.isoformat(),
             "task_id": message.task_id, "approval_id": message.approval_id,
+            "slack_thread_id": message.slack_thread_id,
         })
 
     def _fail(self, run: Run, agent: Agent, error: str, where: int | None = None) -> None:
@@ -453,6 +498,27 @@ class ChatService:
         return turns
 
 
+def daily_cap_message(db: Session, defaults: "Settings | None") -> str | None:
+    """AD-80: a message to show when today's spend has reached the daily cap, else None.
+
+    Shared by chat and workflow agent steps (AD-48), which draw on the same cap.
+    """
+    if defaults is None:
+        return None
+    current = owner_settings.load(db, defaults)
+    cap = current.cap_micros
+    if cap is None:
+        return None
+    spent = spend_today_micros(db, current.timezone)
+    if spent < cap:
+        return None
+    return (
+        f"Today's spend of ${spent / 1_000_000:.2f} has reached the daily cap of "
+        f"${cap / 1_000_000:.2f}, so new agent runs are paused until tomorrow "
+        f"({current.timezone}). Raise the cap in Settings to carry on today."
+    )
+
+
 _HANDOFF_LINE = re.compile(r"^\s*(@\S+(?:\s+@\S+)*)", re.MULTILINE)
 
 
@@ -474,13 +540,24 @@ def resume_flow(state, run_id: int) -> None:
 def dispatch(state, message_id: int) -> None:
     """Background entry point: a fresh session per posted message."""
     stream = state.streams.open(message_id)
+    slots = getattr(state, "chat_slots", None)  # AD-66: at most chat_workers messages answered at once
+    if slots is not None:
+        slots.acquire()
     try:
         with state.db.SessionLocal() as db:
             tenancy.bind_to_message(db, message_id)  # AD-38: agents only see their own workspace
+            in_slack = slack_sync.follow_thread(db, message_id)  # AD-58: replies join the Slack thread
+            in_discord = discord_sync.follow_request(db, message_id)  # AD-157: replies go back to Discord
             ChatService(
                 db, state.runner_factory, state.cipher,
                 max_steps=state.settings.max_steps_per_message, stream=stream, defaults=state.settings,
                 flow_transport=getattr(state, "flow_transport", None),
             ).handle(message_id)
+        if in_slack:
+            slack_sync.after_dispatch(state, message_id)
+        if in_discord:
+            discord_sync.after_dispatch(state, message_id)
     finally:
+        if slots is not None:
+            slots.release()
         stream.close()

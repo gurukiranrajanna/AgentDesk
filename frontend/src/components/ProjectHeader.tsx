@@ -15,7 +15,7 @@ export function ProjectHeader({ project }: { project: Project }) {
   const summary = useQuery({ queryKey: summaryKey(project.id), queryFn: () => api.projects.summary(project.id) });
   const s = summary.data;
   return (
-    <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-6 py-3.5">
+    <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-4 py-3.5 sm:px-6">
       <h1 className="text-lg font-semibold">{project.name}</h1>
       {s && (
         <>

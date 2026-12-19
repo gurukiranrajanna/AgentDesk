@@ -3,10 +3,10 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import { Link } from "react-router-dom";
 import { Lock } from "lucide-react";
 import { api } from "@/lib/api";
-import { keys, useAgents, useProjectId } from "@/lib/hooks";
+import { keys, useAgents, useDirectory, useProjectId } from "@/lib/hooks";
 import { useProjectApprovals, useProjectStream } from "@/lib/live";
 import { addMessage, messagesKey, type LiveRun } from "@/lib/stream";
-import type { Agent, Approval, Flow, Message, MessagePage } from "@/lib/types";
+import type { Agent, Approval, DirectoryAgent, Flow, Message, MessagePage } from "@/lib/types";
 import { cn, formatTime } from "@/lib/utils";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentBadge } from "@/components/AgentBadge";
@@ -25,6 +25,8 @@ export function ChatPage() {
   const agents = useAgents(pid);
   const approvals = useProjectApprovals(pid);
   const stream = useProjectStream();
+  // AD-60: while set, what you send goes to that Slack thread too.
+  const [slackThread, setSlackThread] = useState<number | null>(null);
   const pages = useInfiniteQuery({
     queryKey: messagesKey(pid),
     queryFn: ({ pageParam }) => api.messages.list(pid, pageParam),
@@ -34,7 +36,16 @@ export function ChatPage() {
 
   // Pages come newest first; the thread reads oldest first.
   const messages = useMemo(() => (pages.data?.pages.flatMap((p) => p.items) ?? []).slice().reverse(), [pages.data]);
-  const byId = useMemo(() => new Map((agents.data ?? []).map((a) => [a.id, a])), [agents.data]);
+  // AD-46: a reply from an agent summoned from another project names it @project/handle.
+  const known = (id: number | null | undefined) => !id || (agents.data ?? []).some((a) => a.id === id);
+  const strangers = agents.data !== undefined && (messages.some((m) => !known(m.agent_id)) || stream.live.some((r) => !known(r.agentId)));
+  const directory = useDirectory(strangers);
+  const byId = useMemo(() => {
+    const map = new Map<number, Agent>();
+    for (const a of directory.data ?? []) if (a.project_id !== pid) map.set(a.id, asVisitor(a));
+    for (const a of agents.data ?? []) map.set(a.id, a);
+    return map;
+  }, [agents.data, directory.data, pid]);
   const approvalById = useMemo(() => new Map((approvals.data ?? []).map((a) => [a.id, a])), [approvals.data]);
 
   // A new "asks for your approval" message names an approval we haven't loaded yet: load it so its buttons show.
@@ -55,7 +66,7 @@ export function ChatPage() {
   return (
     <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-auto px-6 py-5" aria-live="polite">
+        <div className="min-h-0 flex-1 overflow-auto px-3 py-5 sm:px-6" aria-live="polite">
           <div className="mx-auto max-w-3xl">
             {pages.hasNextPage && (
               <div className="mb-4 text-center">
@@ -75,6 +86,7 @@ export function ChatPage() {
                   message={m}
                   agent={m.agent_id ? byId.get(m.agent_id) : undefined}
                   approval={m.approval_id ? approvalById.get(m.approval_id) : undefined}
+                  onReplyInSlack={m.slack_thread_id ? () => setSlackThread(m.slack_thread_id ?? null) : undefined}
                 >
                   {m.sender_type === "user" && <MessageRuns pid={pid} messageId={m.id} agents={byId} />}
                 </MessageItem>
@@ -90,7 +102,13 @@ export function ChatPage() {
             <div ref={bottom} />
           </div>
         </div>
-        <Composer pid={pid} agents={agents.data ?? []} onSent={stream.follow} />
+        <Composer
+          pid={pid}
+          agents={agents.data ?? []}
+          onSent={stream.follow}
+          slackThread={slackThread}
+          onLeaveSlack={() => setSlackThread(null)}
+        />
       </div>
       <ActivityPanel pid={pid} live={stream.live} agents={byId} approvals={approvals.data ?? []} />
     </div>
@@ -99,26 +117,45 @@ export function ChatPage() {
 
 const bodyText = "whitespace-pre-wrap break-words text-sm leading-relaxed";
 
+/** AD-60: this message is part of a Slack thread. Replying here sends your message there too. */
+function SlackMark({ onReply }: { onReply?: () => void }) {
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 text-xs">
+      <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-muted-foreground">Slack</span>
+      {onReply && (
+        <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={onReply}>
+          Reply in Slack thread
+        </button>
+      )}
+    </span>
+  );
+}
+
 export function MessageItem({
   message,
   agent,
   approval,
+  onReplyInSlack,
   children,
 }: {
   message: Message;
   agent?: Agent;
   approval?: Approval;
+  onReplyInSlack?: () => void;
   children?: React.ReactNode;
 }) {
   const time = (
-    <time className="shrink-0 text-xs text-muted-foreground" dateTime={message.created_at}>
-      {formatTime(message.created_at)}
-    </time>
+    <>
+      {message.slack_thread_id ? <SlackMark onReply={onReplyInSlack} /> : null}
+      <time className="shrink-0 text-xs text-muted-foreground" dateTime={message.created_at}>
+        {formatTime(message.created_at)}
+      </time>
+    </>
   );
 
   if (message.sender_type === "user") {
     return (
-      <li aria-label={`Message ${message.id}`} className="ml-auto w-fit max-w-[80%] rounded-2xl rounded-br-md bg-accent px-4 py-2.5">
+      <li aria-label={`Message ${message.id}`} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md sm:max-w-[80%] bg-accent px-4 py-2.5">
         <p className={bodyText}>{message.content}</p>
         <div className="mt-1 flex items-center justify-end gap-2">
           <span className="text-xs font-medium text-foreground/70">You</span>
@@ -132,7 +169,7 @@ export function MessageItem({
   // An agent asked for a go-ahead: show it as a card you can answer right here.
   if (message.approval_id) {
     return (
-      <li aria-label={`Message ${message.id}`} className="mr-12 flex gap-3">
+      <li aria-label={`Message ${message.id}`} className="flex gap-3 sm:mr-12">
         <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning text-primary-foreground">
           <Lock className="size-4" />
         </span>
@@ -151,7 +188,7 @@ export function MessageItem({
 
   const isAgent = message.sender_type === "agent";
   return (
-    <li aria-label={`Message ${message.id}`} className="mr-12 flex gap-3">
+    <li aria-label={`Message ${message.id}`} className="flex gap-3 sm:mr-12">
       {isAgent && agent ? (
         <AgentAvatar agent={agent} />
       ) : (
@@ -253,7 +290,7 @@ function MessageRuns({ pid, messageId, agents }: { pid: number; messageId: numbe
 function LiveReply({ run, agent, onDismiss }: { run: LiveRun; agent?: Agent; onDismiss: () => void }) {
   const failed = run.status === "failed";
   return (
-    <li aria-label={`Reply from @${run.handle}`} className="mr-12 flex gap-3">
+    <li aria-label={`Reply from @${run.handle}`} className="flex gap-3 sm:mr-12">
       {agent ? <AgentAvatar agent={agent} /> : <span aria-hidden="true" className="size-8 shrink-0 rounded-full bg-muted" />}
       <div
         className={cn(
@@ -375,25 +412,56 @@ export interface MentionOption {
   insert: string;
   detail: string;
   colour?: string;
+  project?: string; // another project's name, for an agent summoned from there (AD-46)
+}
+
+/** An agent from another project, shaped like one of ours so the chat can show its replies (AD-46). */
+function asVisitor(a: DirectoryAgent): Agent {
+  return { id: a.id, project_id: a.project_id, name: a.name, handle: a.mention.slice(1), colour: a.colour, system_prompt: "", created_at: "" };
 }
 
 /** The @word being typed just before the caret, if any. */
 export function mentionAt(text: string, caret: number): { start: number; query: string } | null {
-  const match = /(^|\s)@([\w:-]*)$/.exec(text.slice(0, caret));
+  const match = /(^|\s)@([\w:/-]*)$/.exec(text.slice(0, caret));
   if (!match) return null;
   return { start: caret - match[2].length - 1, query: match[2].toLowerCase() };
 }
 
-/** Agents and switched-on flows whose handle starts with what's typed after the @, six at most. */
-export function mentionOptions(agents: Agent[], flows: Flow[], query: string): MentionOption[] {
-  const all: MentionOption[] = [
+const MAX_OPTIONS = 8;
+
+/**
+ * Agents and switched-on flows whose handle starts with what's typed after the @, then agents from other
+ * projects (AD-46) whose @project/handle, handle or project starts with it. This project's come first.
+ */
+export function mentionOptions(agents: Agent[], flows: Flow[], query: string, others: DirectoryAgent[] = []): MentionOption[] {
+  const here: MentionOption[] = [
     ...agents.map((a) => ({ key: `agent-${a.id}`, insert: `@${a.handle}`, detail: a.name, colour: a.colour })),
     ...flows.filter((f) => f.enabled).map((f) => ({ key: `flow-${f.id}`, insert: f.handle, detail: f.name })),
-  ];
-  return all.filter((o) => o.insert.slice(1).toLowerCase().startsWith(query)).slice(0, 6);
+  ].filter((o) => o.insert.slice(1).toLowerCase().startsWith(query));
+  const ownIds = new Set(agents.map((a) => a.id));
+  const elsewhere = others
+    .filter((a) => !ownIds.has(a.id))
+    .filter((a) => {
+      const mention = a.mention.slice(1).toLowerCase();
+      return mention.startsWith(query) || a.handle.toLowerCase().startsWith(query) || a.project_name.toLowerCase().startsWith(query);
+    })
+    .map((a) => ({ key: `agent-${a.id}`, insert: a.mention, detail: a.name, colour: a.colour, project: a.project_name }));
+  return [...here, ...elsewhere].slice(0, MAX_OPTIONS);
 }
 
-function Composer({ pid, agents, onSent }: { pid: number; agents: Agent[]; onSent: (messageId: number) => void }) {
+function Composer({
+  pid,
+  agents,
+  onSent,
+  slackThread = null,
+  onLeaveSlack,
+}: {
+  pid: number;
+  agents: Agent[];
+  onSent: (messageId: number) => void;
+  slackThread?: number | null;
+  onLeaveSlack?: () => void;
+}) {
   const client = useQueryClient();
   const flows = useFlows(pid);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -403,12 +471,14 @@ function Composer({ pid, agents, onSent }: { pid: number; agents: Agent[]; onSen
   const [dismissed, setDismissed] = useState(false);
 
   const mention = mentionAt(text, caret);
-  const options = mention ? mentionOptions(agents, flows.data ?? [], mention.query) : [];
+  const directory = useDirectory(mention !== null);
+  const others = (directory.data ?? []).filter((a) => a.project_id !== pid);
+  const options = mention ? mentionOptions(agents, flows.data ?? [], mention.query, others) : [];
   const open = !dismissed && options.length > 0;
   const current = open ? options[Math.min(active, options.length - 1)] : undefined;
 
   const send = useMutation({
-    mutationFn: (content: string) => api.messages.send(pid, content),
+    mutationFn: (content: string) => api.messages.send(pid, content, undefined, slackThread ?? undefined),
     onSuccess: (message, content) => {
       if (content === text.trim()) {
         setText("");
@@ -466,16 +536,24 @@ function Composer({ pid, agents, onSent }: { pid: number; agents: Agent[]; onSen
   const syncCaret = () => setCaret(box.current?.selectionStart ?? text.length);
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-2 px-6 pb-5">
+    <div className="mx-auto w-full max-w-3xl space-y-2 px-3 pb-3 sm:px-6 sm:pb-5">
       <ErrorNote error={send.error} />
       <FlowLauncher pid={pid} busy={send.isPending} onStart={(content) => send.mutate(content)} />
+      {slackThread !== null && (
+        <div role="status" className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-xs">
+          <span>Replying in the Slack thread. What you send goes to Slack too.</span>
+          <button type="button" className="ml-auto text-primary underline-offset-2 hover:underline" onClick={onLeaveSlack}>
+            Stop replying in Slack
+          </button>
+        </div>
+      )}
       <form onSubmit={submit} className="relative rounded-2xl border border-border bg-surface p-3 focus-within:border-primary/60">
         {open && (
           <ul
             id="mention-options"
             role="listbox"
             aria-label="Mention an agent or flow"
-            className="absolute bottom-full left-0 z-10 mb-2 w-72 space-y-0.5 rounded-xl border border-border bg-surface p-1.5 shadow-xl shadow-black/40"
+            className="absolute bottom-full left-0 z-10 mb-2 w-80 max-w-full space-y-0.5 rounded-xl border border-border bg-surface p-1.5 shadow-xl shadow-black/40"
           >
             {options.map((o) => (
               <li
@@ -500,7 +578,10 @@ function Composer({ pid, agents, onSent }: { pid: number; agents: Agent[]; onSen
                   </span>
                 )}
                 <span className={cn("shrink-0", !o.colour && "font-mono text-xs")}>{o.insert}</span>
-                <span className="ml-auto truncate text-xs text-muted-foreground">{o.detail}</span>
+                <span className="ml-auto truncate text-xs text-muted-foreground">
+                  {o.detail}
+                  {o.project && <span className="text-foreground/80"> · {o.project}</span>}
+                </span>
               </li>
             ))}
           </ul>
