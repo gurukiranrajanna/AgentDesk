@@ -88,9 +88,33 @@ export interface Agent {
 export interface LlmKey {
   id: number;
   provider: string;
+  /** AD-158: the model this key runs, the owner's choice or the provider's default. */
+  model: string;
+  /** Ollama's server address; null for providers on the internet. */
+  base_url: string | null;
   last4: string;
   is_default: boolean;
   created_at: string;
+}
+
+/** One provider the Add a key form offers (AD-158). */
+export interface LlmProvider {
+  id: string;
+  name: string;
+  default_model: string;
+  needs_key: boolean;
+  takes_base_url: boolean;
+  default_base_url: string;
+  /** False for Ollama on a hosted server, which can't reach the owner's computer. */
+  available: boolean;
+}
+
+export interface NewKey {
+  provider: string;
+  api_key?: string;
+  model?: string;
+  base_url?: string;
+  is_default: boolean;
 }
 
 export interface KeyTestResult {
@@ -239,7 +263,7 @@ export interface ProjectSummary {
   open_tasks: number;
   approvals_waiting: number;
   model: string;
-  key: { status: "set" | "missing"; last4: string | null; source: "project" | "default" | null };
+  key: { status: "set" | "missing"; last4: string | null; source: "project" | "default" | null; provider: string | null };
 }
 
 /** An agent anywhere in the workspace, with the @ that reaches it from another project (AD-41). */

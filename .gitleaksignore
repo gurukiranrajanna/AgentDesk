@@ -1,3 +1,5 @@
 # Test-only values that gitleaks reads as keys. Each line is one finding's fingerprint (commit:file:rule:line).
 # AD-148's first commit used a made-up cron secret in a test; the next commit replaced it with a plain one.
 f8717486bfc66f835356d1c3fcd34b0d1acb3932:backend/tests/test_scheduled_backup.py:generic-api-key:13
+# AD-158's first commit used a made-up OpenAI-style key in a Settings page test; the next commit replaced it with a plain one.
+45a33510aacd77a49f97e2805698b8fdac8a9e36:frontend/src/pages/SettingsPage.test.tsx:generic-api-key:162

@@ -1,6 +1,7 @@
 """Token usage, cost estimates and today's spend (AD-73).
 
-Prices are US dollars per million tokens, from Anthropic's public price list.
+Prices are US dollars per million tokens, from Anthropic's and OpenAI's public price lists (AD-158 added
+OpenAI's, read Dec 19 2026). Runs on a free provider such as Ollama are recorded as "ollama/<model>" and cost $0.
 A model that isn't listed is priced at the highest listed rate, so the daily
 cap errs on the side of stopping early rather than overspending.
 """
@@ -14,6 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import UsageRecord, utcnow
+from app.providers import FREE_PREFIX
 
 MICROS_PER_DOLLAR = 1_000_000
 
@@ -29,6 +31,10 @@ PRICES: dict[str, Price] = {
     "claude-sonnet-5-5": Price(2.0, 10.0),
     "claude-haiku-5-5": Price(0.10, 0.50),
     "claude-fable-5-2": Price(8.0, 40.0),
+    "gpt-6.3-astra": Price(8.0, 40.0),
+    "gpt-6.2-sol": Price(2.0, 10.0),
+    "gpt-6.1-terra": Price(1.0, 5.0),
+    "gpt-6-luna": Price(0.10, 0.50),
 }
 # The offline stub runner (AD-18) costs nothing.
 FREE_MODELS = {"stub"}
@@ -36,7 +42,7 @@ FALLBACK_PRICE = max(PRICES.values(), key=lambda p: (p.output_per_mtok, p.input_
 
 
 def price_for(model: str) -> Price:
-    if model in FREE_MODELS:
+    if model in FREE_MODELS or model.startswith(FREE_PREFIX):
         return Price(0.0, 0.0)
     return PRICES.get(model, FALLBACK_PRICE)
 

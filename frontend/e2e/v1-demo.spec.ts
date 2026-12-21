@@ -24,7 +24,7 @@ test("owner runs the software-team demo", async ({ page }) => {
 
   // 2. Add an API key in Settings (the stub never sends it anywhere).
   await page.getByRole("link", { name: "Settings" }).click();
-  await page.getByLabel("Add your Anthropic API key").fill("sk-ant-api03-e2e-demo-key-0000");
+  await page.getByLabel("Anthropic API key", { exact: true }).fill("sk-ant-api03-e2e-demo-key-0000");
   await page.getByRole("button", { name: "Save key" }).click();
   await expect(page.getByRole("listitem", { name: "Anthropic key ending 0000" })).toBeVisible();
 

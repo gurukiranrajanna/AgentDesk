@@ -30,7 +30,7 @@ def test_bad_key_shows_a_clear_error(owner_client, key_id, stub):
 
 def test_runner_gets_the_decrypted_key(owner_client, key_id, app, stub):
     seen = []
-    app.state.runner_factory = lambda api_key: seen.append(api_key) or stub
+    app.state.runner_factory = lambda api_key, target=None: seen.append(api_key) or stub
     owner_client.post(f"/api/keys/{key_id}/test")
     assert seen == [KEY]
 

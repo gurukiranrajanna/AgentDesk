@@ -15,7 +15,7 @@ function setup() {
     open_tasks: tasks.filter((t) => t.status !== "done").length,
     approvals_waiting: approvals.filter((a) => a.status === "pending").length,
     model: "claude-opus-5-5",
-    key: { status: "set", last4: "wxyz", source: "default" },
+    key: { status: "set", last4: "wxyz", source: "default", provider: "anthropic" },
   });
   return fakeApi({
     ...signedIn,
@@ -72,7 +72,7 @@ describe("project header (AD-108)", () => {
   it("points to Settings when there's no LLM key", async () => {
     const { routes } = setup();
     routes["GET /api/projects/1/summary"] = {
-      project_id: 1, agents: 0, open_tasks: 0, approvals_waiting: 0, model: "stub", key: { status: "missing", last4: null, source: null },
+      project_id: 1, agents: 0, open_tasks: 0, approvals_waiting: 0, model: "stub", key: { status: "missing", last4: null, source: null, provider: null },
     };
     renderApp("/projects/1/board");
     expect(await screen.findByRole("link", { name: "No LLM key. Add one in Settings" })).toHaveAttribute("href", "/settings");
