@@ -4,21 +4,21 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key: Anthropic, OpenAI, Google Gemini, OpenRouter, or a local Ollama model.
 
-> **Work in progress.** This README describes branch `AD-152-windows-tzdata`, a V2.1 branch on top of the merged V2 and AD-158. It will be rewritten once V2.1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-153-logo`, a V2.1 branch on top of AD-152. It will be rewritten once V2.1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-152: Nightly backups crashed on Windows**
+**AD-153: The AgentDesk logo and name in the app**
 
-Before: on Windows the nightly backup thread stopped at startup with `ZoneInfoNotFoundError: 'No time zone found with key UTC'`. Windows has no time zone database of its own, so no nightly backup ever ran there. The rest of the app kept working.
+Before: the top of the left rail showed an "AD" placeholder tile, and the browser tab had no icon.
 
-After: the backend depends on `tzdata`, which gives Python the time zone database on Windows, so backups run in your own time zone. If a time zone still can't be found, the backup job falls back to Python's built-in UTC, which needs no database, so it can't crash this way again.
+After: the rail shows the AgentDesk logo (the blue-to-purple ribbon "A" with a sparkle) with the name "AgentDesk" under it, the way Gemini shows its logo and name. The rail is narrow, so the name sits under the logo rather than beside it. On a phone, where the rail is a bar along the bottom, only the logo shows. The browser tab uses the logo as its icon.
 
-- **Changed:** `backend/pyproject.toml` adds `tzdata>=2024.1`. `backend/app/backup.py` uses the built-in UTC for the current time and as the fallback zone.
-- **Update an existing install:** run `pip install -e .` again in `backend/` to pick up `tzdata`.
-- **Tests:** `backend/tests/test_nightly_backup.py` runs a backup with every time zone lookup failing, as on Windows without `tzdata`, and checks that `tzdata` is listed as a dependency.
+- **Files:** `frontend/public/agentdesk-logo.png` (256 px) and `frontend/public/favicon.png` (64 px), cut from the logo you shared on Dec 18, with its transparent background and without the small sparkle mark in the corner. `frontend/src/components/AppShell.tsx` shows them, and `frontend/index.html` sets the tab icon.
+- **Unchanged:** the logo still links to Projects, and the content security policy already allows images from the app itself.
+- **Tests:** `frontend/src/components/AppShell.test.tsx` checks the logo and name replace the "AD" tile, the tab icon, and that both image files ship.
 
 ## Built so far
 
@@ -186,6 +186,7 @@ V2.1:
 
 1. AD-158: LLM keys for OpenAI, Google Gemini, OpenRouter and a local Ollama, next to Anthropic, with a provider picker in Settings.
 2. AD-152: Nightly backups run on Windows, with the tzdata dependency and a built-in UTC fallback.
+3. AD-153: The AgentDesk logo and name at the top of the rail, and the logo as the tab icon.
 
 ## Run it
 
