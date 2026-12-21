@@ -4,21 +4,21 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key: Anthropic, OpenAI, Google Gemini, OpenRouter, or a local Ollama model.
 
-> **Work in progress.** This README describes branch `AD-153-logo`, a V2.1 branch on top of AD-152. It will be rewritten once V2.1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-154-starter-tooltip`, a V2.1 branch on top of AD-153. It will be rewritten once V2.1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-153: The AgentDesk logo and name in the app**
+**AD-154: "The starter team is already here" as a tooltip**
 
-Before: the top of the left rail showed an "AD" placeholder tile, and the browser tab had no icon.
+Before: when all five starter agents (@ceo, @cto, @se1, @tester and @scrum) were already in the project, clicking Add starter team put "The starter team is already here." as plain text beside the button.
 
-After: the rail shows the AgentDesk logo (the blue-to-purple ribbon "A" with a sparkle) with the name "AgentDesk" under it, the way Gemini shows its logo and name. The rail is narrow, so the name sits under the logo rather than beside it. On a phone, where the rail is a bar along the bottom, only the logo shows. The browser tab uses the logo as its icon.
+After: with all five in the project, hovering over Add starter team or moving to it with the keyboard shows the tooltip "The starter team is already here", and no text appears beside the button. The button looks inactive and a click does nothing, but it can still be reached with Tab so keyboard users get the tooltip too. Escape closes the tooltip. With any starter agent missing, the button adds the missing ones as before and shows no tooltip.
 
-- **Files:** `frontend/public/agentdesk-logo.png` (256 px) and `frontend/public/favicon.png` (64 px), cut from the logo you shared on Dec 18, with its transparent background and without the small sparkle mark in the corner. `frontend/src/components/AppShell.tsx` shows them, and `frontend/index.html` sets the tab icon.
-- **Unchanged:** the logo still links to Projects, and the content security policy already allows images from the app itself.
-- **Tests:** `frontend/src/components/AppShell.test.tsx` checks the logo and name replace the "AD" tile, the tab icon, and that both image files ship.
+- **Changed:** `frontend/src/pages/project/AgentsPage.tsx` (`StarterTeamButton`). The five handles match `backend/app/templates.py`.
+- **Accessibility:** the tooltip has `role="tooltip"` and is the button's description, so screen readers read it with the button.
+- **Tests:** `frontend/src/pages/project/AgentsPage.test.tsx` covers hover, keyboard focus, Escape, the click doing nothing, and a partial team showing no tooltip.
 
 ## Built so far
 
@@ -187,6 +187,7 @@ V2.1:
 1. AD-158: LLM keys for OpenAI, Google Gemini, OpenRouter and a local Ollama, next to Anthropic, with a provider picker in Settings.
 2. AD-152: Nightly backups run on Windows, with the tzdata dependency and a built-in UTC fallback.
 3. AD-153: The AgentDesk logo and name at the top of the rail, and the logo as the tab icon.
+4. AD-154: "The starter team is already here" shows as a tooltip on Add starter team.
 
 ## Run it
 
