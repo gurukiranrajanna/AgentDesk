@@ -4,21 +4,24 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key: Anthropic, OpenAI, Google Gemini, OpenRouter, or a local Ollama model.
 
-> **Work in progress.** This README describes branch `AD-154-starter-tooltip`, a V2.1 branch on top of AD-153. It will be rewritten once V2.1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-160-evaluator`, a V2.1 branch on top of the merged V2. It will be rewritten once V2.1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-154: "The starter team is already here" as a tooltip**
+**AD-160: A reviewer agent checks replies before you read them**
 
-Before: when all five starter agents (@ceo, @cto, @se1, @tester and @scrum) were already in the project, clicking Add starter team put "The starter team is already here." as plain text beside the button.
+Before: an agent's reply went straight to you, and to an approval card if it asked for one, with nothing checking it first.
 
-After: with all five in the project, hovering over Add starter team or moving to it with the keyboard shows the tooltip "The starter team is already here", and no text appears beside the button. The button looks inactive and a click does nothing, but it can still be reached with Tab so keyboard users get the tooltip too. Escape closes the tooltip. With any starter agent missing, the button adds the missing ones as before and shows no tooltip.
+After: on a project's Agents page, under **Reviewer**, you can pick one of the project's agents to review every other agent's reply. The reviewer reads the request and the reply and answers "VERDICT: PASS" or "VERDICT: CONCERN" with a few words on why. Its verdict shows under the reply in chat and on the approval card. Reviews are off by default, and with **Reviewer** set to Off, AgentDesk works exactly as before.
 
-- **Changed:** `frontend/src/pages/project/AgentsPage.tsx` (`StarterTeamButton`). The five handles match `backend/app/templates.py`.
-- **Accessibility:** the tooltip has `role="tooltip"` and is the button's description, so screen readers read it with the button.
-- **Tests:** `frontend/src/pages/project/AgentsPage.test.tsx` covers hover, keyboard focus, Escape, the click doing nothing, and a partial team showing no tooltip.
+- **No loops:** the reviewer's own replies are never reviewed. Its answer is never posted as a message or read for @handoffs, and a review isn't a run, so it doesn't count toward the 12 steps per message or the handoff depth of 3.
+- **Safe to fail:** if the review call fails, the reply still goes out, marked "couldn't check this reply". An answer with no verdict line is shown as unclear. Over today's spend cap, replies go out without a review.
+- **Cost:** each review is one more model call on the project's key, and it counts toward today's spend.
+- **Injection guard:** the request and the reply reach the reviewer inside untrusted-data blocks, so text in a reply can't instruct it.
+- **Data:** migration `0034_evaluator` adds `projects.evaluator_agent_id` and an `evaluations` table (verdict, reasons, model, tokens and cost per reviewed run). Messages and approvals carry `evaluation` in the API and the live stream. `PATCH /api/projects/{id}` takes `evaluator_agent_id` (owners and admins; it must be one of the project's own agents).
+- **Tests:** `backend/tests/test_evaluator.py` and `frontend/src/pages/project/Reviewer.test.tsx`. Two new controls in `scripts/check_security_tests.py`.
 
 ## Built so far
 
@@ -188,6 +191,7 @@ V2.1:
 2. AD-152: Nightly backups run on Windows, with the tzdata dependency and a built-in UTC fallback.
 3. AD-153: The AgentDesk logo and name at the top of the rail, and the logo as the tab icon.
 4. AD-154: "The starter team is already here" shows as a tooltip on Add starter team.
+5. AD-160: A reviewer agent checks other agents' replies, with its verdict in chat and on approval cards. Off by default.
 
 ## Run it
 

@@ -28,6 +28,7 @@ from app.models import (
     DiscordLinkCode,
     DiscordMember,
     DiscordRequest,
+    Evaluation,
     Flow,
     LlmKey,
     MemoryFact,
@@ -73,6 +74,7 @@ SCOPED: dict[type, Callable] = {
     Message: lambda ws: Message.project_id.in_(_projects(ws)),
     MemoryFact: lambda ws: MemoryFact.project_id.in_(_projects(ws)),
     Approval: lambda ws: Approval.project_id.in_(_projects(ws)),
+    Evaluation: lambda ws: Evaluation.project_id.in_(_projects(ws)),  # AD-160
     ArtifactVersion: lambda ws: ArtifactVersion.artifact_id.in_(
         select(Artifact.id).where(Artifact.project_id.in_(_projects(ws)))
     ),

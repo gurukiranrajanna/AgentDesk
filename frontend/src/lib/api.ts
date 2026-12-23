@@ -126,7 +126,7 @@ export const api = {
     list: () => get<T.Project[]>("/api/projects"),
     get: (pid: number) => get<T.Project>(p(pid)),
     create: (body: { name: string; description?: string }) => post<T.Project>("/api/projects", body),
-    update: (pid: number, body: Partial<Pick<T.Project, "name" | "description" | "llm_key_id">>) =>
+    update: (pid: number, body: Partial<Pick<T.Project, "name" | "description" | "llm_key_id" | "evaluator_agent_id">>) =>
       patch<T.Project>(p(pid), body),
     remove: (pid: number) => del(p(pid)),
     summary: (pid: number) => get<T.ProjectSummary>(`${p(pid)}/summary`),
