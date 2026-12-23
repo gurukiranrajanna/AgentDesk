@@ -435,6 +435,8 @@ class ApprovalOut(Out):
     decided_by_email: str | None = None  # AD-59
     decided_via: str | None = None
     evaluation: EvaluationOut | None = None  # AD-160: the reviewer's verdict on the reply that asked
+    action_type: str | None = None  # AD-161: the kind of step
+    reason: str | None = None  # AD-161: why it needed approval
 
 
 class ApprovalDecision(ApprovalOut):

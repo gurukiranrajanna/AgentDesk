@@ -4,24 +4,25 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key: Anthropic, OpenAI, Google Gemini, OpenRouter, or a local Ollama model.
 
-> **Work in progress.** This README describes branch `AD-160-evaluator`, a V2.1 branch on top of the merged V2. It will be rewritten once V2.1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-161-safe-actions`, a V2.1 branch on top of AD-160 (PR #145). It will be rewritten once V2.1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-160: A reviewer agent checks replies before you read them**
+**AD-161: Read-only steps go ahead, everything else still asks**
 
-Before: an agent's reply went straight to you, and to an approval card if it asked for one, with nothing checking it first.
+Before, every step an agent flagged waited for you. Now AgentDesk sorts each step by kind.
 
-After: on a project's Agents page, under **Reviewer**, you can pick one of the project's agents to review every other agent's reply. The reviewer reads the request and the reply and answers "VERDICT: PASS" or "VERDICT: CONCERN" with a few words on why. Its verdict shows under the reply in chat and on the approval card. Reviews are off by default, and with **Reviewer** set to Off, AgentDesk works exactly as before.
+- **Goes ahead on its own:** reading a file, listing or reading artifacts, listing or reading tasks, and reading the project's memory. These only read. The chat says what the agent did and why it didn't ask.
+- **Still asks you:** calling a flow, sending anything outside AgentDesk, writing or approving an artifact, a workflow's approval step, and any step an agent flags without saying its kind.
+- **Unknown kinds ask too.** The list of steps that go ahead (`backend/app/actions.py`, `SAFE`) is an allowlist. A kind that isn't on it, such as `send_email`, waits for you. A test and a security-checker mutation guard this.
 
-- **No loops:** the reviewer's own replies are never reviewed. Its answer is never posted as a message or read for @handoffs, and a review isn't a run, so it doesn't count toward the 12 steps per message or the handoff depth of 3.
-- **Safe to fail:** if the review call fails, the reply still goes out, marked "couldn't check this reply". An answer with no verdict line is shown as unclear. Over today's spend cap, replies go out without a review.
-- **Cost:** each review is one more model call on the project's key, and it counts toward today's spend.
-- **Injection guard:** the request and the reply reach the reviewer inside untrusted-data blocks, so text in a reply can't instruct it.
-- **Data:** migration `0034_evaluator` adds `projects.evaluator_agent_id` and an `evaluations` table (verdict, reasons, model, tokens and cost per reviewed run). Messages and approvals carry `evaluation` in the API and the live stream. `PATCH /api/projects/{id}` takes `evaluator_agent_id` (owners and admins; it must be one of the project's own agents).
-- **Tests:** `backend/tests/test_evaluator.py` and `frontend/src/pages/project/Reviewer.test.tsx`. Two new controls in `scripts/check_security_tests.py`.
+Agents mark the kind in brackets: `Approval needed (read_file): open the spec`. A plain `Approval needed:` line asks, as before.
+
+Every approval card, in chat and on the Approvals page, now has a "Why it asks:" line. Approvals made before this change have no reason and show none.
+
+Database: migration `0035_action_kinds` adds `action_type` and `reason` to `approvals`. It comes after AD-160's `0034_evaluator`.
 
 ## Built so far
 
@@ -192,6 +193,7 @@ V2.1:
 3. AD-153: The AgentDesk logo and name at the top of the rail, and the logo as the tab icon.
 4. AD-154: "The starter team is already here" shows as a tooltip on Add starter team.
 5. AD-160: A reviewer agent checks other agents' replies, with its verdict in chat and on approval cards. Off by default.
+6. AD-161: Read-only agent steps go ahead without asking; every other kind, unknown ones included, still asks, and each approval card says why.
 
 ## Run it
 

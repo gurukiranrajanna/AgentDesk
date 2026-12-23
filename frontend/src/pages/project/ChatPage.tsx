@@ -152,6 +152,16 @@ export function Verdict({ evaluation, agentsById }: { evaluation: Evaluation; ag
   );
 }
 
+/** AD-161: why this step stopped for your approval instead of going ahead. */
+export function ApprovalReason({ reason }: { reason: string }) {
+  return (
+    <p className="mt-1 text-xs text-muted-foreground">
+      <span className="font-medium text-foreground/80">Why it asks: </span>
+      {reason}
+    </p>
+  );
+}
+
 export function MessageItem({
   message,
   agent,
@@ -202,6 +212,7 @@ export function MessageItem({
             <span className="ml-auto">{time}</span>
           </div>
           <p className={bodyText}>{message.content}</p>
+          {approval?.reason && <ApprovalReason reason={approval.reason} />}
           {approval?.evaluation && <Verdict evaluation={approval.evaluation} agentsById={agentsById} />}
           {approval && <ApprovalDecision approval={approval} />}
           {children}

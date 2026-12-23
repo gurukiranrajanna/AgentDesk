@@ -152,7 +152,7 @@ def change_state(
             pending = approvals.request(
                 db, project_id,
                 f"Approve {artifact.kind} \"{artifact.title}\" (version {artifact.current_version_number})",
-                artifact_id=artifact.id,
+                artifact_id=artifact.id, kind="approve_artifact",
             )
             db.commit()
         response.status_code = 202

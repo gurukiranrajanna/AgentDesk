@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app import approvals, flows, memory, owner_settings, tenancy, untrusted
+from app import actions, approvals, flows, memory, owner_settings, tenancy, untrusted
 from app.chat import summons
 from app.chat.events import MessageStream
 from app.chat.mentions import project_slug
@@ -377,7 +377,7 @@ class ChatService:
         details = "; ".join(f"{k}: {v}" for k, v in inputs.items())
         what = f"run @flow:{flow.name}" + (f" ({details})" if details else "")
         agent_id = trigger.agent_id if trigger.sender_type == "agent" else None
-        approval = approvals.request(self.db, flow.project_id, what, agent_id=agent_id, run_id=run.id)
+        approval = approvals.request(self.db, flow.project_id, what, agent_id=agent_id, run_id=run.id, kind="call_flow")
         self.db.commit()
         self.emit("run_done", {"run_id": run.id, "status": "queued", "reply_message_id": None, "error": ""})
         self.emit("approval", {"id": approval.id, "project_id": approval.project_id,
@@ -404,12 +404,19 @@ class ChatService:
         return None
 
     def _approval_requests(self, reply: Message, agent: Agent, run: Run) -> None:
-        """AD-92: each "Approval needed:" line in a reply opens a pending approval and says so in chat."""
-        asks = approvals.approval_requests(reply.content)
-        if not asks:
-            return
-        for what in asks:
-            approval = approvals.request(self.db, reply.project_id, what, agent_id=agent.id, run_id=run.id)
+        """AD-92: each "Approval needed:" line in a reply opens a pending approval and says so in chat.
+
+        AD-161: a line marked with a read-only kind, such as "(read_file)", goes ahead without a card and says so
+        in chat. Any other kind, or none, asks: actions.SAFE is an allowlist.
+        """
+        for ask in approvals.asks(reply.content):
+            decision = actions.classify(ask.kind)
+            if not decision.needs_approval:
+                self.system_message(reply.project_id, f"{self._name(agent, reply.project_id)} went ahead: {ask.what}. "
+                                    + decision.reason)
+                continue
+            what = ask.what
+            approval = approvals.request(self.db, reply.project_id, what, agent_id=agent.id, run_id=run.id, kind=ask.kind)
             self.db.commit()
             self.emit("approval", {"id": approval.id, "project_id": approval.project_id,
                                    "description": approval.description, "agent_id": agent.id})

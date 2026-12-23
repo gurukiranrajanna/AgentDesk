@@ -111,7 +111,9 @@ class WebhookSteps:
 def approval_steps(call: StepCall) -> str:
     """Ask the owner in chat, then pause. The run carries on when they decide (see resume_after_approval)."""
     name = call.run.workflow_name
-    approval = approvals.request(call.db, call.project.id, f"Workflow {name}, step {call.step.id}: {call.text}")
+    approval = approvals.request(
+        call.db, call.project.id, f"Workflow {name}, step {call.step.id}: {call.text}", kind="workflow_approval"
+    )
     call.record.approval_id = approval.id
     call.db.add(Message(
         project_id=call.project.id, sender_type="system",

@@ -6,6 +6,7 @@ import type { Approval, ApprovalStatus } from "@/lib/types";
 import { cn, formatTime } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge, EmptyState, ErrorNote } from "@/components/ui/card";
+import { ApprovalReason } from "@/pages/project/ChatPage";
 
 export const approvalsKey = ["approvals"] as const;
 
@@ -80,6 +81,7 @@ function ApprovalRow({ approval, projectName }: { approval: Approval; projectNam
         )}
       </div>
       <p className="text-sm">{approval.description}</p>
+      {approval.reason && <ApprovalReason reason={approval.reason} />}
       <div className="flex flex-wrap items-center gap-2">
         {approval.artifact_id && (
           <Link to={`/projects/${approval.project_id}/artifacts/${approval.artifact_id}`} className="text-sm underline-offset-2 hover:underline">
