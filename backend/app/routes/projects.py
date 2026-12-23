@@ -7,7 +7,7 @@ from app import permissions, tenancy
 from app.auth import Membership, current_membership, require_owner
 from app.deps import get_db
 from app.errors import not_found
-from app.models import LlmKey, Project
+from app.models import Agent, LlmKey, Project
 from app.permissions import require
 from app.schemas import ProjectCreate, ProjectOut, ProjectUpdate
 
@@ -51,6 +51,13 @@ def update_project(
     changes = body.model_dump(exclude_unset=True)
     if changes.get("summons") is not None:
         permissions.check(m, "manage_workspace")  # AD-42: it decides who outside the project reaches its agents
+    if "evaluator_agent_id" in changes:
+        permissions.check(m, "edit_agents")  # AD-160: it adds a model call to every agent reply here
+        agent_id = changes.pop("evaluator_agent_id")
+        agent = db.get(Agent, agent_id) if agent_id is not None else None
+        if agent_id is not None and (agent is None or agent.project_id != project.id):
+            raise not_found("Agent", agent_id)  # the reviewer must be one of this project's own agents
+        project.evaluator_agent_id = agent_id
     if "llm_key_id" in changes:
         key_id = changes.pop("llm_key_id")
         key = db.get(LlmKey, key_id) if key_id is not None else None

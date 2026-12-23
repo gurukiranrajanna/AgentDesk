@@ -60,6 +60,8 @@ class ProjectUpdate(In):
     llm_key_id: int | None = None
     # AD-42: who may summon this project's agents from other projects. Owners and admins change it.
     summons: Literal["anyone", "managers", "off"] | None = None
+    # AD-160: the agent that reviews other agents' replies; null turns the reviewer off.
+    evaluator_agent_id: int | None = None
 
 
 class ProjectOut(Out):
@@ -69,6 +71,7 @@ class ProjectOut(Out):
     llm_key_id: int | None
     created_at: datetime
     summons: str = "anyone"
+    evaluator_agent_id: int | None = None
 
     @computed_field
     @property
@@ -250,6 +253,15 @@ class MessageCreate(In):
     slack_thread_id: int | None = Field(default=None, ge=1)
 
 
+class EvaluationOut(Out):
+    """A reviewer agent's verdict on a reply (AD-160)."""
+
+    verdict: Literal["pass", "concern", "unclear", "error"]
+    reasoning: str
+    evaluator_agent_id: int | None
+    model: str
+
+
 class MessageOut(Out):
     id: int
     project_id: int
@@ -261,6 +273,7 @@ class MessageOut(Out):
     task_id: int | None
     approval_id: int | None
     slack_thread_id: int | None = None  # AD-60: the message is part of a Slack thread
+    evaluation: EvaluationOut | None = None  # AD-160: the reviewer's verdict on an agent reply
 
 
 class MessagePage(BaseModel):
@@ -441,6 +454,7 @@ class ApprovalOut(Out):
     decided_at: datetime | None
     decided_by_email: str | None = None  # AD-59
     decided_via: str | None = None
+    evaluation: EvaluationOut | None = None  # AD-160: the reviewer's verdict on the reply that asked
 
 
 class ApprovalDecision(ApprovalOut):

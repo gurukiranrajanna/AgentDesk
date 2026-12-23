@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api, ApiError } from "@/lib/api";
-import { keys, useAgents, useProjectId } from "@/lib/hooks";
+import { keys, useAgents, useProject, useProjectId } from "@/lib/hooks";
 import type { Agent, AgentDraft, LlmKey, LlmProvider, RunsOn } from "@/lib/types";
 import { AgentBadge } from "@/components/AgentBadge";
 import { Button } from "@/components/ui/button";
@@ -70,6 +70,7 @@ export function AgentsPage() {
           </div>
         </div>
         <ErrorNote error={agents.error} />
+        {agents.data && agents.data.length > 0 && <ReviewerPicker agents={agents.data} />}
         {agents.data?.length === 0 && (
           <EmptyState title="No agents yet">
             Add one to call it with @handle in chat, or add the starter team: a CEO, CTO, software engineer, tester and
@@ -101,6 +102,44 @@ export function AgentsPage() {
           onDone={() => setEditing(null)}
         />
       )}
+    </div>
+  );
+}
+
+/** AD-160: pick an agent to review every other agent's reply before you read it, or turn reviews off. */
+function ReviewerPicker({ agents }: { agents: Agent[] }) {
+  const pid = useProjectId();
+  const project = useProject(pid);
+  const client = useQueryClient();
+  const save = useMutation({
+    mutationFn: (agentId: number | null) => api.projects.update(pid, { evaluator_agent_id: agentId }),
+    onSuccess: (updated) => client.setQueryData(keys.project(pid), updated),
+  });
+  if (!project.data) return null;
+  const current = project.data.evaluator_agent_id ?? null;
+  return (
+    <div className="space-y-1 rounded-md border border-border p-3">
+      <label htmlFor="reviewer" className="text-sm font-medium">
+        Reviewer
+      </label>
+      <p className="text-xs text-muted-foreground">
+        The reviewer reads every other agent&apos;s reply and says whether it looks right before you act on it. Each
+        review is one more model call.
+      </p>
+      <Select
+        id="reviewer"
+        value={current ?? ""}
+        disabled={save.isPending}
+        onChange={(e) => save.mutate(e.target.value ? Number(e.target.value) : null)}
+      >
+        <option value="">Off</option>
+        {agents.map((a) => (
+          <option key={a.id} value={a.id}>
+            @{a.handle} ({a.name})
+          </option>
+        ))}
+      </Select>
+      <ErrorNote error={save.error} />
     </div>
   );
 }

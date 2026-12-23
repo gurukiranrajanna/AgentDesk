@@ -18,6 +18,8 @@ TASK_STATUSES = ("todo", "in_progress", "in_review", "done")
 ARTIFACT_KINDS = ("doc", "code")
 ARTIFACT_STATES = ("draft", "reviewed", "approved")
 APPROVAL_STATUSES = ("pending", "approved", "rejected")
+# AD-160: what the reviewer agent made of a reply. "unclear" when its answer had no verdict line.
+VERDICTS = ("pass", "concern", "unclear", "error")
 WORKSPACE_ROLES = ("owner", "admin", "member")
 INVITE_ROLES = ("admin", "member")  # a workspace has one owner, who isn't invited
 AUDIT_ACTIONS = ("create", "update", "delete")
@@ -74,10 +76,14 @@ class Project(Base):
     # AD-42: who may summon this project's agents from another project: anyone in the workspace, only
     # owners and admins, or nobody.
     summons: Mapped[str] = mapped_column(String(10), default="anyone", server_default="anyone")
+    # AD-160: the agent that checks every other agent's reply before the owner reads it. NULL means off.
+    evaluator_agent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("agents.id", ondelete="SET NULL", use_alter=True), default=None
+    )
 
     llm_key: Mapped["LlmKey | None"] = relationship()
     agents: Mapped[list["Agent"]] = relationship(
-        back_populates="project", cascade="all, delete-orphan", passive_deletes=True
+        back_populates="project", cascade="all, delete-orphan", passive_deletes=True, foreign_keys="Agent.project_id"
     )
 
 
@@ -97,7 +103,7 @@ class Agent(Base):
     model: Mapped[str | None] = mapped_column(String(120), default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
-    project: Mapped[Project] = relationship(back_populates="agents")
+    project: Mapped[Project] = relationship(back_populates="agents", foreign_keys=[project_id])
 
 
 class Message(Base):
@@ -132,6 +138,10 @@ class Message(Base):
     discord_message_id: Mapped[str | None] = mapped_column(String(32), default=None)
 
     agent: Mapped[Agent | None] = relationship()
+    # AD-160: the reviewer's verdict on this reply, if the project has a reviewer.
+    evaluation: Mapped["Evaluation | None"] = relationship(
+        primaryjoin="Message.id == foreign(Evaluation.message_id)", uselist=False, viewonly=True, lazy="selectin"
+    )
     runs: Mapped[list["Run"]] = relationship(
         back_populates="message",
         cascade="all, delete-orphan",
@@ -186,6 +196,26 @@ class Run(Base):
     @property
     def cost_usd(self) -> float:
         return round((self.cost_micros or 0) / 1_000_000, 6)
+
+
+class Evaluation(Base):
+    """A reviewer agent's verdict on another agent's reply (AD-160). It is never itself reviewed."""
+
+    __tablename__ = "evaluations"
+    __table_args__ = (CheckConstraint(_in("verdict", VERDICTS), name="verdict"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), unique=True)
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
+    evaluator_agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), default=None)
+    verdict: Mapped[str] = mapped_column(String(10))
+    reasoning: Mapped[str] = mapped_column(Text, default="")
+    model: Mapped[str] = mapped_column(String(80), default="")
+    tokens_in: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_out: Mapped[int] = mapped_column(Integer, default=0)
+    cost_micros: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 class UsageRecord(Base):
@@ -323,6 +353,10 @@ class Approval(Base):
     decided_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
     decided_via: Mapped[str | None] = mapped_column(String(10), default=None)
     decided_by: Mapped["User | None"] = relationship(lazy="joined")
+    # AD-160: the reviewer's verdict on the reply that asked for this approval.
+    evaluation: Mapped["Evaluation | None"] = relationship(
+        primaryjoin="Approval.run_id == foreign(Evaluation.run_id)", uselist=False, viewonly=True, lazy="selectin"
+    )
 
     @property
     def decided_by_email(self) -> str | None:

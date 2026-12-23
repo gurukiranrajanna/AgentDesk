@@ -9,6 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.auth import Membership, current_membership, require_owner
 from app.chat.service import dispatch
@@ -74,6 +75,9 @@ def post_message(
     )
     db.add(message)
     db.commit()
+    # AD-160: a new message has no review yet. Saying so here keeps the response from loading it, which would
+    # take a connection that this request then holds until the background reply finishes.
+    set_committed_value(message, "evaluation", None)
     request.app.state.streams.open(message.id)  # open now, so a browser that connects right away sees it all
     background.add_task(answer, request.app.state, message.id)
     return message

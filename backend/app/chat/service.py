@@ -17,7 +17,7 @@ from app.crypto import KeyCipher
 from app.discord import sync as discord_sync
 from app.flow_client import FlowCallError, call_webhook
 from app.keys import key_for_agent, target_for_agent
-from app.models import Agent, Artifact, Flow, Message, Project, Run, utcnow
+from app.models import Agent, Artifact, Evaluation, Flow, Message, Project, Run, utcnow
 from app.redact import redact
 from app.runners import RunnerError, RunRequest, Turn, Usage
 from app.runners.factory import RunnerFactory
@@ -29,6 +29,15 @@ HISTORY_LIMIT = 30
 MAX_DOCUMENTS = 5  # AD-76: newest artifacts on the task shown to the agent, as untrusted data
 MAX_DEPTH = 3  # AD-9: the owner's message starts depth 0; handoffs stop at depth 3
 NO_KEY = "No LLM key is set. Add one under Settings, then send the message again."
+# AD-160: what the reviewer agent is told. Its answer is a verdict on the chat, never a chat message itself.
+REVIEW_FRAME = (
+    "You are reviewing another agent's reply before the owner reads it. Check it for mistakes, parts of the "
+    "request it missed, claims it can't support, and anything unsafe. Answer with a first line that is exactly "
+    "\"VERDICT: PASS\" if the reply is fine or \"VERDICT: CONCERN\" if it has a problem, then at most three short "
+    "sentences saying why. Don't rewrite the reply, hand off to anyone, or ask for approval."
+)
+VERDICT_LINE = re.compile(r"^\s*\**\s*verdict\s*:\s*\**\s*(pass|concern)\b", re.IGNORECASE)
+MAX_REASONING = 2000
 
 
 @dataclass
@@ -178,11 +187,57 @@ class ChatService:
         run.status = "done"
         run.finished_at = utcnow()
         self.db.commit()
+        self._review(trigger, reply, agent, run)  # AD-160: before the owner or an approval card sees it
         memory.save_from_message(self.db, reply)  # AD-24
         self._approval_requests(reply, agent, run)  # AD-92
         self.emit("run_done", {"run_id": run.id, "status": "done", "reply_message_id": reply.id, "error": ""})
         self.emit_message(reply)
         return reply
+
+    def _review(self, trigger: Message, reply: Message, agent: Agent, run: Run) -> None:
+        """AD-160: the project's reviewer checks the reply and leaves a verdict on it.
+
+        Off unless the project picked a reviewer. The reviewer's own replies are never reviewed, its answer is
+        never posted or routed (so it can't hand off), and it isn't a run, so it doesn't count toward the steps
+        or handoff depth. A failed review never holds the reply back.
+        """
+        project = self.db.get(Project, reply.project_id)
+        reviewer = self.db.get(Agent, project.evaluator_agent_id) if project.evaluator_agent_id else None
+        if reviewer is None or reviewer.id == agent.id or reviewer.project_id != project.id:
+            return
+        if self.cap_message() is not None:
+            return  # over today's spend cap: the reply stands without a review
+        evaluation = Evaluation(project_id=project.id, run_id=run.id, message_id=reply.id, evaluator_agent_id=reviewer.id)
+        key = key_for_agent(self.db, project, reviewer)  # AD-159: the reviewer can run on its own model too
+        if key is None:
+            evaluation.verdict, evaluation.reasoning = "error", NO_KEY
+        else:
+            api_key = self.cipher.decrypt(key.encrypted_key)
+            try:
+                request = self._review_request(trigger, reply, agent, reviewer, project)
+                result = self.runner_factory(api_key, target_for_agent(key, reviewer)).run(request)
+            except RunnerError as exc:
+                evaluation.verdict, evaluation.reasoning = "error", exc.message
+                if exc.usage is not None:
+                    self._charge_review(evaluation, run, key.id, exc.model, exc.usage)
+            else:
+                self._charge_review(evaluation, run, key.id, result.model, result.usage)
+                evaluation.verdict, evaluation.reasoning = _verdict(redact(result.text, [api_key]))
+        self.db.add(evaluation)
+        self.db.commit()
+        self.db.refresh(reply)
+
+    def _review_request(self, trigger: Message, reply: Message, agent: Agent, reviewer: Agent, project: Project) -> RunRequest:
+        frame = f"You are {reviewer.name} (@{reviewer.handle}) in the AgentDesk project \"{project.name}\"."
+        system = "\n\n".join(p for p in (frame, reviewer.system_prompt.strip(), REVIEW_FRAME, untrusted.RULES) if p)
+        asked = untrusted.wrap("the request the agent answered", trigger.content)
+        answer = untrusted.wrap(f"the reply from @{agent.handle}", reply.content)
+        return RunRequest(system=system, turns=[Turn("user", f"Request:\n{asked}\n\nReply to review:\n{answer}")])
+
+    def _charge_review(self, evaluation: Evaluation, run: Run, key_id: int, model: str, usage: Usage) -> None:
+        row = record_usage(self.db, model, usage.input_tokens, usage.output_tokens, run_id=run.id, llm_key_id=key_id)
+        evaluation.model = model
+        evaluation.tokens_in, evaluation.tokens_out, evaluation.cost_micros = row.tokens_in, row.tokens_out, row.cost_micros
 
     def run_flow(self, trigger: Message, name: str, depth: int) -> Message | None:
         """AD-30: call a flow's webhook, wait for the result and post it in chat. Always leaves a run record.
@@ -382,6 +437,7 @@ class ChatService:
             "agent_id": message.agent_id, "content": message.content, "created_at": message.created_at.isoformat(),
             "task_id": message.task_id, "approval_id": message.approval_id,
             "slack_thread_id": message.slack_thread_id,
+            "evaluation": _evaluation_event(message.evaluation),
         })
 
     def _fail(self, run: Run, agent: Agent, error: str, where: int | None = None) -> None:
@@ -520,6 +576,23 @@ def daily_cap_message(db: Session, defaults: "Settings | None") -> str | None:
 
 
 _HANDOFF_LINE = re.compile(r"^\s*(@\S+(?:\s+@\S+)*)", re.MULTILINE)
+
+
+def _verdict(text: str) -> tuple[str, str]:
+    """AD-160: the reviewer's verdict and its reasons. An answer with no verdict line is "unclear"."""
+    lines = [line for line in (text or "").strip().splitlines()]
+    first = next((i for i, line in enumerate(lines) if line.strip()), None)
+    if first is not None and (m := VERDICT_LINE.match(lines[first])):
+        reasons = "\n".join(lines[first + 1:]).strip() or lines[first][m.end():].strip(" .-:*")
+        return m.group(1).lower(), reasons[:MAX_REASONING]
+    return "unclear", (text or "").strip()[:MAX_REASONING]
+
+
+def _evaluation_event(evaluation: "Evaluation | None") -> dict | None:
+    if evaluation is None:
+        return None
+    return {"verdict": evaluation.verdict, "reasoning": evaluation.reasoning,
+            "evaluator_agent_id": evaluation.evaluator_agent_id, "model": evaluation.model}
 
 
 def _handoff_lines(text: str) -> str:

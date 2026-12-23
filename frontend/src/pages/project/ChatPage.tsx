@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { keys, useAgents, useDirectory, useProjectId } from "@/lib/hooks";
 import { useProjectApprovals, useProjectStream } from "@/lib/live";
 import { addMessage, messagesKey, type LiveRun } from "@/lib/stream";
-import type { Agent, Approval, DirectoryAgent, Flow, Message, MessagePage } from "@/lib/types";
+import type { Agent, Approval, DirectoryAgent, Evaluation, Flow, Message, MessagePage } from "@/lib/types";
 import { cn, formatTime } from "@/lib/utils";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentBadge } from "@/components/AgentBadge";
@@ -86,6 +86,7 @@ export function ChatPage() {
                   message={m}
                   agent={m.agent_id ? byId.get(m.agent_id) : undefined}
                   approval={m.approval_id ? approvalById.get(m.approval_id) : undefined}
+                  agentsById={byId}
                   onReplyInSlack={m.slack_thread_id ? () => setSlackThread(m.slack_thread_id ?? null) : undefined}
                 >
                   {m.sender_type === "user" && <MessageRuns pid={pid} messageId={m.id} agents={byId} />}
@@ -131,16 +132,38 @@ function SlackMark({ onReply }: { onReply?: () => void }) {
   );
 }
 
+/** AD-160: what the project's reviewer agent made of a reply, shown under it. */
+const VERDICT_TEXT: Record<Evaluation["verdict"], { label: (who: string) => string; tone: string }> = {
+  pass: { label: (who) => `Checked by ${who}: looks right`, tone: "text-success" },
+  concern: { label: (who) => `${who} has a concern`, tone: "text-warning" },
+  unclear: { label: (who) => `${who} checked it but gave no clear verdict`, tone: "text-muted-foreground" },
+  error: { label: (who) => `${who} couldn't check this reply`, tone: "text-muted-foreground" },
+};
+
+export function Verdict({ evaluation, agentsById }: { evaluation: Evaluation; agentsById?: Map<number, Agent> }) {
+  const reviewer = evaluation.evaluator_agent_id ? agentsById?.get(evaluation.evaluator_agent_id) : undefined;
+  const who = reviewer ? `@${reviewer.handle}` : "The reviewer";
+  const text = VERDICT_TEXT[evaluation.verdict];
+  return (
+    <div role="note" aria-label="Review" className="mt-2 border-t border-border pt-2 text-xs">
+      <p className={cn("font-medium", text.tone)}>{text.label(who)}</p>
+      {evaluation.reasoning && <p className="mt-0.5 whitespace-pre-wrap text-muted-foreground">{evaluation.reasoning}</p>}
+    </div>
+  );
+}
+
 export function MessageItem({
   message,
   agent,
   approval,
+  agentsById,
   onReplyInSlack,
   children,
 }: {
   message: Message;
   agent?: Agent;
   approval?: Approval;
+  agentsById?: Map<number, Agent>;
   onReplyInSlack?: () => void;
   children?: React.ReactNode;
 }) {
@@ -179,6 +202,7 @@ export function MessageItem({
             <span className="ml-auto">{time}</span>
           </div>
           <p className={bodyText}>{message.content}</p>
+          {approval?.evaluation && <Verdict evaluation={approval.evaluation} agentsById={agentsById} />}
           {approval && <ApprovalDecision approval={approval} />}
           {children}
         </div>
@@ -211,6 +235,7 @@ export function MessageItem({
           <span className="ml-auto">{time}</span>
         </div>
         <p className={bodyText}>{message.content}</p>
+        {message.evaluation && <Verdict evaluation={message.evaluation} agentsById={agentsById} />}
         {children}
       </div>
     </li>

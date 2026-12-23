@@ -73,6 +73,7 @@ export interface Project {
   description: string;
   llm_key_id: number | null;
   created_at: string;
+  evaluator_agent_id?: number | null; // AD-160: the agent that reviews replies; null means off
 }
 
 export interface Agent {
@@ -146,6 +147,14 @@ export interface KeyTestResult {
 
 export type SenderType = "user" | "agent" | "system";
 
+/** A reviewer agent's verdict on an agent reply (AD-160). */
+export interface Evaluation {
+  verdict: "pass" | "concern" | "unclear" | "error";
+  reasoning: string;
+  evaluator_agent_id: number | null;
+  model: string;
+}
+
 export interface Message {
   id: number;
   project_id: number;
@@ -156,6 +165,7 @@ export interface Message {
   task_id: number | null;
   approval_id: number | null;
   slack_thread_id?: number | null; // AD-60: part of a Slack thread
+  evaluation?: Evaluation | null; // AD-160
 }
 
 export interface MessagePage {
@@ -254,6 +264,7 @@ export interface Approval {
   decided_at: string | null;
   decided_by_email?: string | null; // AD-59
   decided_via?: "web" | "slack" | null;
+  evaluation?: Evaluation | null; // AD-160: the reviewer's verdict on the reply that asked
 }
 
 export interface FlowInput {

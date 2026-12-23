@@ -148,3 +148,20 @@ def test_workflow_agent_steps_use_the_agents_model(owner_client, app):
     assert owner_client.post(f"/api/workflows/{wf.json()['id']}/publish").status_code == 200
     post(owner_client, pid, "@flow:check")
     assert Target(provider="ollama", model="qwen3:8b", base_url="http://localhost:11434") in seen
+
+
+def test_the_reviewer_runs_on_its_own_model(owner_client, app):
+    """AD-160's reviewer is an agent too, so it can check replies on a free local model (AD-159)."""
+    pid = setup_team(owner_client)
+    local = owner_client.post("/api/keys", json={"provider": "ollama", "is_default": False}).json()
+    assert set_model(owner_client, pid, "tester", llm_key_id=local["id"], model="qwen3:8b").status_code == 200
+    tester = agent_by(owner_client, pid, "tester")["id"]
+    assert owner_client.patch(f"/api/projects/{pid}", json={"evaluator_agent_id": tester}).status_code == 200
+    seen, scripted = recording_factory(app)
+    scripted[""] = ["Plan: build the form."]
+    scripted["qwen3:8b"] = ["VERDICT: PASS - fine."]
+
+    post(owner_client, pid, "@cto plan the login form")
+
+    assert [t.model for t in seen] == ["", "qwen3:8b"]
+    assert seen[1].provider == "ollama"

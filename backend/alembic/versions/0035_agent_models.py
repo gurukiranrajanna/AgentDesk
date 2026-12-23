@@ -1,14 +1,14 @@
 """AD-159: an agent can run on its own key and model, so cheap and local models take the routine roles.
 
-Revision ID: 0033_agent_models
-Revises: 0032_llm_providers
+Revision ID: 0035_agent_models
+Revises: 0034_evaluator
 """
 import sqlalchemy as sa
 
 from alembic import op
 
-revision = "0033_agent_models"
-down_revision = "0032_llm_providers"
+revision = "0035_agent_models"
+down_revision = "0034_evaluator"
 branch_labels = None
 depends_on = None
 
