@@ -12,9 +12,11 @@ export function AppShell({ actions }: { actions?: React.ReactNode }) {
           to="/"
           aria-label="AgentDesk"
           title="Projects"
-          className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary text-sm font-bold text-primary-foreground md:mb-4"
+          className="flex shrink-0 flex-col items-center gap-1 rounded-[10px] p-1 text-foreground hover:bg-surface md:mb-4"
         >
-          AD
+          {/* The AgentDesk logo and name, the way Gemini shows its own (AD-153). The rail is narrow, so the name sits under the logo. */}
+          <img src="/agentdesk-logo.png" alt="" width={32} height={32} className="size-8" />
+          <span className="hidden text-[10px] font-semibold leading-none tracking-tight md:block">AgentDesk</span>
         </Link>
         {actions}
       </nav>

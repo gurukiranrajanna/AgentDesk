@@ -103,3 +103,28 @@ def test_server_starts_the_nightly_job(settings, folder):
                 break
             time.sleep(0.1)
     assert len(list_backups(folder)) == 1
+
+
+def test_backup_runs_where_there_is_no_time_zone_database(db_url, folder, monkeypatch):
+    # AD-152: Windows has no system time zone data, so every ZoneInfo lookup fails there
+    # unless tzdata is installed. The nightly job must still run, in UTC, instead of crashing.
+    from zoneinfo import ZoneInfoNotFoundError
+
+    import app.backup as backup
+
+    def no_database(key):
+        raise ZoneInfoNotFoundError(f"No time zone found with key {key}")
+
+    monkeypatch.setattr(backup, "ZoneInfo", no_database)
+    made = nightly(db_url, folder, hour=2).tick(datetime(2026, 12, 21, 3, 0, tzinfo=UTC))
+    assert made is not None and made.day == "2026-12-21"
+    assert made.name == "agentdesk-2026-12-21.db"
+
+
+def test_tzdata_is_a_dependency():
+    # AD-152: zoneinfo needs the tzdata package on Windows.
+    import tomllib
+    from pathlib import Path
+
+    project = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text())
+    assert any(dep.split(">")[0].split("=")[0].strip() == "tzdata" for dep in project["project"]["dependencies"])

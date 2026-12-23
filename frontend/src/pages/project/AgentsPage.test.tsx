@@ -120,11 +120,45 @@ describe("starter team button (AD-100)", () => {
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
   });
 
-  it("says so when the team is already there", async () => {
-    setup([agent({ handle: "ceo", name: "CEO" })], { "POST /api/projects/1/agents/starter/software-team": [] });
+  it("adds what is missing when part of the team is there, with no tooltip", async () => {
+    const { calls } = setup([agent({ handle: "ceo", name: "CEO" })], { "POST /api/projects/1/agents/starter/software-team": [] });
     renderApp("/projects/1/agents");
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Add starter team" }));
-    expect(await screen.findByText("The starter team is already here.")).toBeInTheDocument();
+    const button = await screen.findByRole("button", { name: "Add starter team" });
+    await user.hover(button);
+    expect(screen.queryByRole("tooltip", { hidden: true })).not.toBeInTheDocument();
+    await user.click(button);
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+    expect(screen.queryByText(/already here/)).not.toBeInTheDocument();
+  });
+});
+
+describe("starter team tooltip (AD-154)", () => {
+  const team = () => ["ceo", "cto", "se1", "tester", "scrum"].map((h, i) => agent({ id: 20 + i, handle: h, name: h.toUpperCase() }));
+
+  it("shows the tooltip on hover and on keyboard focus, with no text beside the button", async () => {
+    const { calls } = setup(team());
+    renderApp("/projects/1/agents");
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", { name: "Add starter team" });
+    await screen.findByRole("button", { name: "Edit SCRUM" });
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+
+    await user.hover(button);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("The starter team is already here");
+    await user.unhover(button);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+    await user.tab();
+    while (document.activeElement !== button) await user.tab();
+    expect(screen.getByRole("tooltip")).toHaveTextContent("The starter team is already here");
+    expect(button).toHaveAccessibleDescription("The starter team is already here");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+    await user.click(button);
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 });

@@ -64,27 +64,61 @@ export function AgentsPage() {
   );
 }
 
-/** One click adds the software starter team; agents whose handle exists already stay as they are (AD-100). */
+/** The handles the software starter team adds; they match backend/app/templates.py. */
+export const STARTER_HANDLES = ["ceo", "cto", "se1", "tester", "scrum"];
+const ALREADY_HERE = "The starter team is already here";
+
+/** One click adds the software starter team; agents whose handle exists already stay as they are (AD-100).
+ * When all five are already in the project, the button says so in a tooltip on hover and keyboard focus,
+ * not as text beside it, and a click does nothing (AD-154). */
 export function StarterTeamButton() {
   const pid = useProjectId();
   const client = useQueryClient();
+  const agents = useAgents(pid);
   const [note, setNote] = useState("");
+  const [tipOpen, setTipOpen] = useState(false);
+  const handles = new Set(agents.data?.map((a) => a.handle));
+  const complete = agents.data !== undefined && STARTER_HANDLES.every((h) => handles.has(h));
   const add = useMutation({
     mutationFn: () => api.agents.starter(pid),
     onSuccess: (created) => {
-      setNote(created.length ? `Added ${created.map((a) => "@" + a.handle).join(", ")}.` : "The starter team is already here.");
+      setNote(created.length ? `Added ${created.map((a) => "@" + a.handle).join(", ")}.` : "");
       client.invalidateQueries({ queryKey: keys.agents(pid) });
       client.invalidateQueries({ queryKey: ["project", pid, "summary"] });
     },
   });
+  const showTip = complete && tipOpen;
   return (
     <span className="flex items-center gap-2">
       <span role="status" className="text-xs text-muted-foreground">
         {add.isError ? (add.error as Error).message : note}
       </span>
-      <Button size="sm" variant="outline" onClick={() => add.mutate()} disabled={add.isPending}>
-        Add starter team
-      </Button>
+      <span className="relative" onMouseEnter={() => setTipOpen(true)} onMouseLeave={() => setTipOpen(false)}>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => !complete && add.mutate()}
+          onFocus={() => setTipOpen(true)}
+          onBlur={() => setTipOpen(false)}
+          onKeyDown={(e) => e.key === "Escape" && setTipOpen(false)}
+          disabled={add.isPending}
+          aria-disabled={complete || undefined}
+          aria-describedby={complete ? "starter-team-tip" : undefined}
+          className={complete ? "cursor-default opacity-60 hover:bg-background" : undefined}
+        >
+          Add starter team
+        </Button>
+        {complete && (
+          <span
+            id="starter-team-tip"
+            role="tooltip"
+            hidden={!showTip}
+            className="absolute right-0 top-full z-10 mt-1 whitespace-nowrap rounded-md border border-border bg-surface px-2 py-1 text-xs text-foreground shadow-md"
+          >
+            {ALREADY_HERE}
+          </span>
+        )}
+      </span>
     </span>
   );
 }

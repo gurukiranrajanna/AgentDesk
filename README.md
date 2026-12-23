@@ -4,34 +4,21 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key: Anthropic, OpenAI, Google Gemini, OpenRouter, or a local Ollama model.
 
-> **Work in progress.** This README describes branch `AD-158-llm-providers`, the first V2.1 branch, on top of the merged V2. It will be rewritten once V2.1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-154-starter-tooltip`, a V2.1 branch on top of AD-153. It will be rewritten once V2.1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-158: LLM keys for more model providers**
+**AD-154: "The starter team is already here" as a tooltip**
 
-Before: Settings took only an Anthropic API key, so every agent ran on Claude.
+Before: when all five starter agents (@ceo, @cto, @se1, @tester and @scrum) were already in the project, clicking Add starter team put "The starter team is already here." as plain text beside the button.
 
-After: you can add keys for five providers, and the key a project uses decides which provider and model its agents run on.
+After: with all five in the project, hovering over Add starter team or moving to it with the keyboard shows the tooltip "The starter team is already here", and no text appears beside the button. The button looks inactive and a click does nothing, but it can still be reached with Tab so keyboard users get the tooltip too. Escape closes the tooltip. With any starter agent missing, the button adds the missing ones as before and shows no tooltip.
 
-| Provider | What you give it | Default model |
-| --- | --- | --- |
-| Anthropic | API key (`sk-ant-…`) | `claude-opus-5-5` (or `AGENTDESK_LLM_MODEL`) |
-| OpenAI | API key (`sk-…`) | `gpt-6.2-sol` |
-| Google Gemini | API key (`AIza…`) | `gemini-3.8-flash` |
-| OpenRouter | API key (`sk-or-…`) | none: type the model, such as `openai/gpt-6-luna` |
-| Ollama | the server address, no key (`http://localhost:11434`) | `llama3.2` |
-
-- **Settings > LLM keys, redesigned:** pick a provider, then the form shows that provider's fields: key, model, and for Ollama the server address. Saved keys show the provider, model, last four characters (or Ollama's address), and Test key, Change model, Make default and Remove. A new key only becomes the default if you tick "Make it the default key" (your first key always is).
-- **Agents:** a project uses its own key, or else the owner's default key, and runs on that key's provider and model. The project header shows the model. OpenAI, Gemini, OpenRouter and Ollama share one OpenAI-compatible runner (`backend/app/runners/openai_compat.py`) with the same streaming, timeouts, retries and safe error messages as the Claude runner.
-- **Test key** lists the provider's models with the key, so it spends no tokens, and says if the chosen model isn't there or Ollama can't be reached.
-- **Ollama** only works when AgentDesk runs on the same computer (or network) as Ollama. A hosted server refuses it, because it can't reach your computer. Start Ollama and pull the model first (`ollama pull llama3.2`).
-- **Spending:** OpenAI's models are priced from its list prices, Ollama runs cost $0, and any other model is priced at the highest listed rate, so the daily cap stops early rather than late.
-- **Safety, unchanged:** keys are stored encrypted and the browser only ever sees their last four characters.
-- **API:** `GET /api/keys/providers`, `POST /api/keys` takes `provider`, `model` and (Ollama only) `base_url`, and `PATCH /api/keys/{id}` changes a key's model. Migration `0032_llm_providers` adds the two columns.
-- **Tests:** `backend/tests/test_llm_providers.py` and the Settings page tests in `frontend/src/pages/SettingsPage.test.tsx`.
+- **Changed:** `frontend/src/pages/project/AgentsPage.tsx` (`StarterTeamButton`). The five handles match `backend/app/templates.py`.
+- **Accessibility:** the tooltip has `role="tooltip"` and is the button's description, so screen readers read it with the button.
+- **Tests:** `frontend/src/pages/project/AgentsPage.test.tsx` covers hover, keyboard focus, Escape, the click doing nothing, and a partial team showing no tooltip.
 
 ## Built so far
 
@@ -198,6 +185,9 @@ V2, sprint 6 (Mobile and launch):
 V2.1:
 
 1. AD-158: LLM keys for OpenAI, Google Gemini, OpenRouter and a local Ollama, next to Anthropic, with a provider picker in Settings.
+2. AD-152: Nightly backups run on Windows, with the tzdata dependency and a built-in UTC fallback.
+3. AD-153: The AgentDesk logo and name at the top of the rail, and the logo as the tab icon.
+4. AD-154: "The starter team is already here" shows as a tooltip on Add starter team.
 
 ## Run it
 

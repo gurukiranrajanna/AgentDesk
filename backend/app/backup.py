@@ -9,7 +9,7 @@ import re
 import sqlite3
 import threading
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -96,7 +96,7 @@ class NightlyBackup:
 
     def tick(self, now: datetime | None = None) -> BackupFile | None:
         tz = self.timezone_of()
-        zone_now = (now or datetime.now(ZoneInfo("UTC"))).astimezone(_zone(tz))
+        zone_now = (now or datetime.now(UTC)).astimezone(_zone(tz))
         day = zone_now.date().isoformat()
         if not due(self.folder, day, zone_now.hour, self.hour):
             return None
@@ -123,8 +123,10 @@ class NightlyBackup:
             self._stop.wait(CHECK_EVERY_SECONDS)
 
 
-def _zone(tz: str) -> ZoneInfo:
+def _zone(tz: str) -> tzinfo:
+    # Falls back to the built-in UTC, which needs no time zone database (AD-152: Windows has none
+    # unless the tzdata package is installed, and ZoneInfo("UTC") itself would fail there).
     try:
         return ZoneInfo(tz)
     except Exception:
-        return ZoneInfo("UTC")
+        return UTC
