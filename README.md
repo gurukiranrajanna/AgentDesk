@@ -4,21 +4,21 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key: Anthropic, OpenAI, Google Gemini, OpenRouter, or a local Ollama model.
 
-> **Work in progress.** This README describes branch `AD-152-windows-tzdata`, a V2.1 branch on top of the merged V2 and AD-158. It will be rewritten once V2.1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-154-starter-tooltip`, a V2.1 branch on top of AD-153. It will be rewritten once V2.1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-152: Nightly backups crashed on Windows**
+**AD-154: "The starter team is already here" as a tooltip**
 
-Before: on Windows the nightly backup thread stopped at startup with `ZoneInfoNotFoundError: 'No time zone found with key UTC'`. Windows has no time zone database of its own, so no nightly backup ever ran there. The rest of the app kept working.
+Before: when all five starter agents (@ceo, @cto, @se1, @tester and @scrum) were already in the project, clicking Add starter team put "The starter team is already here." as plain text beside the button.
 
-After: the backend depends on `tzdata`, which gives Python the time zone database on Windows, so backups run in your own time zone. If a time zone still can't be found, the backup job falls back to Python's built-in UTC, which needs no database, so it can't crash this way again.
+After: with all five in the project, hovering over Add starter team or moving to it with the keyboard shows the tooltip "The starter team is already here", and no text appears beside the button. The button looks inactive and a click does nothing, but it can still be reached with Tab so keyboard users get the tooltip too. Escape closes the tooltip. With any starter agent missing, the button adds the missing ones as before and shows no tooltip.
 
-- **Changed:** `backend/pyproject.toml` adds `tzdata>=2024.1`. `backend/app/backup.py` uses the built-in UTC for the current time and as the fallback zone.
-- **Update an existing install:** run `pip install -e .` again in `backend/` to pick up `tzdata`.
-- **Tests:** `backend/tests/test_nightly_backup.py` runs a backup with every time zone lookup failing, as on Windows without `tzdata`, and checks that `tzdata` is listed as a dependency.
+- **Changed:** `frontend/src/pages/project/AgentsPage.tsx` (`StarterTeamButton`). The five handles match `backend/app/templates.py`.
+- **Accessibility:** the tooltip has `role="tooltip"` and is the button's description, so screen readers read it with the button.
+- **Tests:** `frontend/src/pages/project/AgentsPage.test.tsx` covers hover, keyboard focus, Escape, the click doing nothing, and a partial team showing no tooltip.
 
 ## Built so far
 
@@ -186,6 +186,8 @@ V2.1:
 
 1. AD-158: LLM keys for OpenAI, Google Gemini, OpenRouter and a local Ollama, next to Anthropic, with a provider picker in Settings.
 2. AD-152: Nightly backups run on Windows, with the tzdata dependency and a built-in UTC fallback.
+3. AD-153: The AgentDesk logo and name at the top of the rail, and the logo as the tab icon.
+4. AD-154: "The starter team is already here" shows as a tooltip on Add starter team.
 
 ## Run it
 
