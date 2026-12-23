@@ -130,6 +130,13 @@ MUTATIONS = [
     Mutation("AD-66", "an https host sends HSTS", "app/headers.py",
              "        if served_over_https(request.app.state.settings, request.url.hostname):", "        if False:",
              ("tests/test_https_cookies.py",)),
+    Mutation("AD-160", "the reviewer must be one of the project's agents", "app/routes/projects.py",
+             "if agent_id is not None and (agent is None or agent.project_id != project.id):",
+             "if agent_id is not None and agent is None:",
+             ("tests/test_evaluator.py",)),
+    Mutation("AD-160", "the reply under review is marked as untrusted data", "app/chat/service.py",
+             'answer = untrusted.wrap(f"the reply from @{agent.handle}", reply.content)', "answer = reply.content",
+             ("tests/test_evaluator.py",)),
 ]
 
 
