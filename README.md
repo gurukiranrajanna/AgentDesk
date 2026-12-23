@@ -4,7 +4,7 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key: Anthropic, OpenAI, Google Gemini, OpenRouter, or a local Ollama model.
 
-> **Work in progress.** This README describes branch `AD-161-safe-actions`, a V2.1 branch on top of AD-160 (PR #145). It will be rewritten once V2.1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-161-safe-actions`, a V2.1 branch on top of main (with AD-159 and AD-160). It will be rewritten once V2.1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
@@ -22,7 +22,7 @@ Agents mark the kind in brackets: `Approval needed (read_file): open the spec`. 
 
 Every approval card, in chat and on the Approvals page, now has a "Why it asks:" line. Approvals made before this change have no reason and show none.
 
-Database: migration `0035_action_kinds` adds `action_type` and `reason` to `approvals`. It comes after AD-160's `0034_evaluator`.
+Database: migration `0036_action_kinds` adds `action_type` and `reason` to `approvals`. It comes after AD-159's `0035_agent_models`.
 
 ## Built so far
 
@@ -193,7 +193,8 @@ V2.1:
 3. AD-153: The AgentDesk logo and name at the top of the rail, and the logo as the tab icon.
 4. AD-154: "The starter team is already here" shows as a tooltip on Add starter team.
 5. AD-160: A reviewer agent checks other agents' replies, with its verdict in chat and on approval cards. Off by default.
-6. AD-161: Read-only agent steps go ahead without asking; every other kind, unknown ones included, still asks, and each approval card says why.
+6. AD-159: each agent can run on its own key and model, with a Paid or Free tag on the Agents page.
+7. AD-161: Read-only agent steps go ahead without asking; every other kind, unknown ones included, still asks, and each approval card says why.
 
 ## Run it
 

@@ -16,7 +16,7 @@ from app.config import Settings
 from app.crypto import KeyCipher
 from app.discord import sync as discord_sync
 from app.flow_client import FlowCallError, call_webhook
-from app.keys import key_for_project, target_for
+from app.keys import key_for_agent, target_for_agent
 from app.models import Agent, Artifact, Evaluation, Flow, Message, Project, Run, utcnow
 from app.redact import redact
 from app.runners import RunnerError, RunRequest, Turn, Usage
@@ -158,7 +158,7 @@ class ChatService:
         # AD-43: a summoned agent works for its own project (its key, memory and rules) but answers in the
         # thread that summoned it.
         project = self.db.get(Project, agent.project_id)
-        key = key_for_project(self.db, project)
+        key = key_for_agent(self.db, project, agent)  # AD-159: the agent's own key and model, if it has them
         if key is None:
             return self._fail(run, agent, NO_KEY, trigger.project_id)
         api_key = self.cipher.decrypt(key.encrypted_key)
@@ -169,7 +169,7 @@ class ChatService:
                 on_text(text)
 
         try:
-            result = self.runner_factory(api_key, target_for(key)).run(self._request(trigger, agent, project), on_text=tokens)
+            result = self.runner_factory(api_key, target_for_agent(key, agent)).run(self._request(trigger, agent, project), on_text=tokens)
         except RunnerError as exc:
             if exc.usage is not None:  # a refusal is still billed
                 self._charge(run, key.id, exc.model, exc.usage)
@@ -208,13 +208,14 @@ class ChatService:
         if self.cap_message() is not None:
             return  # over today's spend cap: the reply stands without a review
         evaluation = Evaluation(project_id=project.id, run_id=run.id, message_id=reply.id, evaluator_agent_id=reviewer.id)
-        key = key_for_project(self.db, project)
+        key = key_for_agent(self.db, project, reviewer)  # AD-159: the reviewer can run on its own model too
         if key is None:
             evaluation.verdict, evaluation.reasoning = "error", NO_KEY
         else:
             api_key = self.cipher.decrypt(key.encrypted_key)
             try:
-                result = self.runner_factory(api_key, target_for(key)).run(self._review_request(trigger, reply, agent, reviewer, project))
+                request = self._review_request(trigger, reply, agent, reviewer, project)
+                result = self.runner_factory(api_key, target_for_agent(key, reviewer)).run(request)
             except RunnerError as exc:
                 evaluation.verdict, evaluation.reasoning = "error", exc.message
                 if exc.usage is not None:

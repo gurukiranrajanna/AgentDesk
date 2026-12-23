@@ -60,6 +60,7 @@ def list_providers(settings: Settings = Depends(get_app_settings), user: User = 
             takes_base_url=p.takes_base_url,
             default_base_url=p.base_url if p.takes_base_url else "",
             available=not (p.takes_base_url and settings.hosted),
+            free=p.free,
         )
         for p in providers.PROVIDERS.values()
     ]

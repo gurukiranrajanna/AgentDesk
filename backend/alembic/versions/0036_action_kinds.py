@@ -1,14 +1,14 @@
 """AD-161: an approval records what kind of step it is and why it needed approval.
 
-Revision ID: 0035_action_kinds
-Revises: 0034_evaluator
+Revision ID: 0036_action_kinds
+Revises: 0035_agent_models
 """
 import sqlalchemy as sa
 
 from alembic import op
 
-revision = "0035_action_kinds"
-down_revision = "0034_evaluator"
+revision = "0036_action_kinds"
+down_revision = "0035_agent_models"
 branch_labels = None
 depends_on = None
 

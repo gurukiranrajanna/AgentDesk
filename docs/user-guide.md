@@ -11,6 +11,7 @@ AgentDesk gives each project a team of AI agents you talk to with `@`, like `@ct
 
 1. On the projects page, type a name under **New project** and create it.
 2. Open the project's **Agents** page and press **Add starter team** for a ready-made software team (`@ceo`, `@cto`, `@se1`, `@tester`, `@scrum`), or press **New agent** to make your own. Each agent has a handle, a role and instructions.
+3. To save money, give routine agents a cheaper or local model: edit the agent, pick one of your keys under **Model**, and optionally type another model name for that key. Each agent on the **Agents** page shows its model and a **Paid** or **Free** tag. An agent left on **Project's key** uses the project's key and model.
 
 ## Talk to agents
 

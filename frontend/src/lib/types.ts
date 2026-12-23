@@ -83,8 +83,27 @@ export interface Agent {
   handle: string;
   colour: string;
   system_prompt: string;
+  /** AD-159: the agent's own key; null means the project's key. */
+  llm_key_id?: number | null;
+  /** AD-159: the model to run on the agent's own key; null means that key's model. */
+  model?: string | null;
+  /** AD-159: what the agent runs on now. Null when no key is set up yet. */
+  runs_on?: RunsOn | null;
   created_at: string;
 }
+
+/** The provider and model an agent runs on right now, and whether its runs cost money (AD-159). */
+export interface RunsOn {
+  provider: string;
+  provider_name: string;
+  model: string;
+  paid: boolean;
+  /** "agent" when the agent has its own key, "project" when it uses the project's. */
+  source: "agent" | "project";
+}
+
+/** What the agent editor sends. */
+export type AgentDraft = Pick<Agent, "name" | "handle" | "colour" | "system_prompt" | "llm_key_id" | "model">;
 
 export interface LlmKey {
   id: number;
@@ -108,6 +127,8 @@ export interface LlmProvider {
   default_base_url: string;
   /** False for Ollama on a hosted server, which can't reach the owner's computer. */
   available: boolean;
+  /** AD-159: runs cost nothing (Ollama on the owner's own computer). */
+  free?: boolean;
 }
 
 export interface NewKey {
