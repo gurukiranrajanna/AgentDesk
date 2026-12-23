@@ -140,10 +140,8 @@ export const api = {
   },
   agents: {
     list: (pid: number) => get<T.Agent[]>(`${p(pid)}/agents`),
-    create: (pid: number, body: Pick<T.Agent, "name" | "handle" | "colour" | "system_prompt">) =>
-      post<T.Agent>(`${p(pid)}/agents`, body),
-    update: (pid: number, id: number, body: Partial<Pick<T.Agent, "name" | "handle" | "colour" | "system_prompt">>) =>
-      patch<T.Agent>(`${p(pid)}/agents/${id}`, body),
+    create: (pid: number, body: T.AgentDraft) => post<T.Agent>(`${p(pid)}/agents`, body),
+    update: (pid: number, id: number, body: Partial<T.AgentDraft>) => patch<T.Agent>(`${p(pid)}/agents/${id}`, body),
     remove: (pid: number, id: number) => del(`${p(pid)}/agents/${id}`),
     starter: (pid: number, template = "software-team") => post<T.Agent[]>(`${p(pid)}/agents/starter/${template}`),
   },

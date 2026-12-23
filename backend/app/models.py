@@ -97,6 +97,10 @@ class Agent(Base):
     handle: Mapped[str] = mapped_column(String(40))
     colour: Mapped[str] = mapped_column(String(7), default="#DDE8FB")
     system_prompt: Mapped[str] = mapped_column(Text, default="")
+    # AD-159: the agent's own key and model, so routine roles can run on a cheap or local model. NULL means
+    # the project's key and that key's model, as before. The model only applies with the agent's own key.
+    llm_key_id: Mapped[int | None] = mapped_column(ForeignKey("llm_keys.id", ondelete="SET NULL"), default=None)
+    model: Mapped[str | None] = mapped_column(String(120), default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
     project: Mapped[Project] = relationship(back_populates="agents", foreign_keys=[project_id])

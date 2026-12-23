@@ -34,8 +34,9 @@ def test_providers_list(owner_client):
     assert by_id["openrouter"]["default_model"] == ""
     assert by_id["ollama"] == {
         "id": "ollama", "name": "Ollama", "default_model": "llama3.2", "needs_key": False, "takes_base_url": True,
-        "default_base_url": "http://localhost:11434", "available": True,
+        "default_base_url": "http://localhost:11434", "available": True, "free": True,  # AD-159: free runs
     }
+    assert by_id["openai"]["free"] is False
 
 
 def test_providers_need_an_owner(client):
