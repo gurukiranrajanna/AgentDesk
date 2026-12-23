@@ -79,6 +79,8 @@ class ProjectOut(Out):
 
 HANDLE_PATTERN = r"^[a-z][a-z0-9_-]{0,31}$"
 COLOUR_PATTERN = r"^#[0-9A-Fa-f]{6}$"
+# Model names as providers write them: gpt-6.2-sol, models/gemini-3.8-flash, llama3.2:8b, openai/gpt-6-luna.
+MODEL_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$"
 RESERVED_HANDLES = {"flow", "all", "everyone", "system", "owner", "me"}
 
 
@@ -96,6 +98,9 @@ class AgentCreate(In):
     handle: str = Field(pattern=HANDLE_PATTERN)
     colour: str = Field(default="#DDE8FB", pattern=COLOUR_PATTERN)
     system_prompt: str = Field(default="", max_length=20000)
+    # AD-159: one of your own keys, and optionally a model for it. Neither means the project's key and model.
+    llm_key_id: int | None = None
+    model: str | None = Field(default=None, max_length=120, pattern=MODEL_PATTERN)
 
     @field_validator("handle", mode="before")
     @classmethod
@@ -108,11 +113,24 @@ class AgentUpdate(In):
     handle: str | None = Field(default=None, pattern=HANDLE_PATTERN)
     colour: str | None = Field(default=None, pattern=COLOUR_PATTERN)
     system_prompt: str | None = Field(default=None, max_length=20000)
+    # AD-159: send null to go back to the project's key and model.
+    llm_key_id: int | None = None
+    model: str | None = Field(default=None, max_length=120, pattern=MODEL_PATTERN)
 
     @field_validator("handle", mode="before")
     @classmethod
     def _handle(cls, v):
         return _clean_handle(v) if isinstance(v, str) else v
+
+
+class RunsOn(BaseModel):
+    """The provider and model an agent runs on right now, and whether it costs money (AD-159)."""
+
+    provider: str
+    provider_name: str
+    model: str
+    paid: bool
+    source: Literal["agent", "project"]  # the agent's own key, or the project's
 
 
 class AgentOut(Out):
@@ -122,6 +140,9 @@ class AgentOut(Out):
     handle: str
     colour: str
     system_prompt: str
+    llm_key_id: int | None = None
+    model: str | None = None
+    runs_on: RunsOn | None = None  # None when no key is set yet
     created_at: datetime
 
 
@@ -166,8 +187,6 @@ class SummonPage(BaseModel):
 
 # AD-158: the providers an owner can add a key for (app/providers.py).
 PROVIDER_PATTERN = "^(" + "|".join(PROVIDER_IDS) + ")$"
-# Model names as providers write them: gpt-6.2-sol, models/gemini-3.8-flash, llama3.2:8b, openai/gpt-6-luna.
-MODEL_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$"
 
 
 class KeyCreate(In):
@@ -207,6 +226,7 @@ class ProviderOut(Out):
     takes_base_url: bool
     default_base_url: str
     available: bool  # false for Ollama on a hosted server, which can't reach the owner's computer
+    free: bool = False  # AD-159: runs cost nothing, so the agent editor can say which agents spend money
 
 
 class KeyTestError(Out):

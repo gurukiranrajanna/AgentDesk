@@ -1,15 +1,55 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api, ApiError } from "@/lib/api";
 import { keys, useAgents, useProjectId } from "@/lib/hooks";
-import type { Agent } from "@/lib/types";
+import type { Agent, AgentDraft, LlmKey, LlmProvider, RunsOn } from "@/lib/types";
 import { AgentBadge } from "@/components/AgentBadge";
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState, ErrorNote } from "@/components/ui/card";
-import { Field, Input, Textarea } from "@/components/ui/input";
+import { Field, Input, Select, Textarea } from "@/components/ui/input";
 
-type Draft = Pick<Agent, "name" | "handle" | "colour" | "system_prompt">;
-const blank: Draft = { name: "", handle: "", colour: "#DDE8FB", system_prompt: "" };
+type Draft = Required<Pick<AgentDraft, "name" | "handle" | "colour" | "system_prompt">> & {
+  llm_key_id: number | null;
+  model: string;
+};
+const blank: Draft = { name: "", handle: "", colour: "#DDE8FB", system_prompt: "", llm_key_id: null, model: "" };
+
+// The same query keys as the Settings page, so a key added there shows up here at once.
+const keysKey = ["keys"];
+const providersKey = ["llm-providers"];
+
+function toDraft(agent: Agent): Draft {
+  const { name, handle, colour, system_prompt } = agent;
+  return { name, handle, colour, system_prompt, llm_key_id: agent.llm_key_id ?? null, model: agent.model ?? "" };
+}
+
+/** What to send: the four text fields always, the key and model only when they are set or have changed (AD-159). */
+function body(draft: Draft, agent: Agent | null): AgentDraft {
+  const { name, handle, colour, system_prompt } = draft;
+  const out: AgentDraft = { name, handle, colour, system_prompt };
+  const model = draft.llm_key_id === null ? null : draft.model.trim() || null;
+  if (agent ? draft.llm_key_id !== (agent.llm_key_id ?? null) : draft.llm_key_id !== null) out.llm_key_id = draft.llm_key_id;
+  if (agent ? model !== (agent.model ?? null) || "llm_key_id" in out : model !== null) out.model = model;
+  return out;
+}
+
+/** "Paid" or "Free" beside an agent, with the model it runs on (AD-159). */
+function ModelTag({ runsOn }: { runsOn: RunsOn }) {
+  return (
+    <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+      <span className="hidden truncate sm:inline">{runsOn.model}</span>
+      <span
+        className={
+          runsOn.paid
+            ? "rounded-full border border-border px-2 py-0.5 text-foreground"
+            : "rounded-full bg-muted px-2 py-0.5 text-foreground"
+        }
+      >
+        {runsOn.paid ? "Paid" : "Free"}
+      </span>
+    </span>
+  );
+}
 
 /** A project's agents: list them, add one, change one, remove one (AD-99). */
 export function AgentsPage() {
@@ -48,6 +88,7 @@ export function AgentsPage() {
               >
                 <AgentBadge agent={a} />
                 <span className="truncate">{a.name}</span>
+                {a.runs_on && <ModelTag runsOn={a.runs_on} />}
               </button>
             </li>
           ))}
@@ -126,7 +167,7 @@ export function StarterTeamButton() {
 function AgentEditor({ agent, onDone }: { agent: Agent | null; onDone: () => void }) {
   const pid = useProjectId();
   const client = useQueryClient();
-  const [draft, setDraft] = useState<Draft>(agent ?? blank);
+  const [draft, setDraft] = useState<Draft>(agent ? toDraft(agent) : blank);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const refresh = () => {
     client.invalidateQueries({ queryKey: keys.agents(pid) });
@@ -134,7 +175,7 @@ function AgentEditor({ agent, onDone }: { agent: Agent | null; onDone: () => voi
   };
 
   const save = useMutation({
-    mutationFn: () => (agent ? api.agents.update(pid, agent.id, draft) : api.agents.create(pid, draft)),
+    mutationFn: () => (agent ? api.agents.update(pid, agent.id, body(draft, agent)) : api.agents.create(pid, body(draft, null))),
     onSuccess: () => {
       refresh();
       onDone();
@@ -150,6 +191,7 @@ function AgentEditor({ agent, onDone }: { agent: Agent | null; onDone: () => voi
 
   const error = save.error instanceof ApiError ? save.error : null;
   const problem = (f: keyof Draft) => error?.fieldMessage(f);
+  const fields = ["name", "handle", "colour", "system_prompt", "llm_key_id", "model"] as const;
   const set = (f: keyof Draft) => (e: { target: { value: string } }) => setDraft({ ...draft, [f]: e.target.value });
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -182,7 +224,15 @@ function AgentEditor({ agent, onDone }: { agent: Agent | null; onDone: () => voi
         <Field id="agent-prompt" label="Instructions" error={problem("system_prompt")} hint="What this agent does and how it answers.">
           {(p) => <Textarea {...p} rows={8} value={draft.system_prompt} onChange={set("system_prompt")} />}
         </Field>
-        {save.error && !(["name", "handle", "colour", "system_prompt"] as const).some(problem) && <ErrorNote error={save.error} />}
+        <ModelPicker
+          agent={agent}
+          keyId={draft.llm_key_id}
+          model={draft.model}
+          modelError={problem("model") ?? problem("llm_key_id")}
+          onKey={(id) => setDraft({ ...draft, llm_key_id: id, model: id === (agent?.llm_key_id ?? null) ? (agent?.model ?? "") : "" })}
+          onModel={(model) => setDraft({ ...draft, model })}
+        />
+        {save.error && !fields.some(problem) && <ErrorNote error={save.error} />}
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" disabled={save.isPending || !draft.name.trim() || !draft.handle.trim()}>
             {agent ? "Save" : "Add agent"}
@@ -210,5 +260,86 @@ function AgentEditor({ agent, onDone }: { agent: Agent | null; onDone: () => voi
         <ErrorNote error={remove.error} />
       </form>
     </Card>
+  );
+}
+
+function keyLabel(key: LlmKey, providers: LlmProvider[] | undefined) {
+  const name = providers?.find((p) => p.id === key.provider)?.name ?? key.provider;
+  return `${name} · ${key.model}${key.last4 ? ` (…${key.last4})` : ""}`;
+}
+
+/** AD-159: which of your keys the agent runs on, and optionally another model for that key. */
+function ModelPicker({
+  agent,
+  keyId,
+  model,
+  modelError,
+  onKey,
+  onModel,
+}: {
+  agent: Agent | null;
+  keyId: number | null;
+  model: string;
+  modelError?: string;
+  onKey: (id: number | null) => void;
+  onModel: (model: string) => void;
+}) {
+  const llmKeys = useQuery({ queryKey: keysKey, queryFn: api.keys.list });
+  const providers = useQuery({ queryKey: providersKey, queryFn: api.keys.providers });
+  const chosen = llmKeys.data?.find((k) => k.id === keyId);
+  const free = chosen ? (providers.data?.find((p) => p.id === chosen.provider)?.free ?? false) : null;
+  const projectsModel = agent?.runs_on?.source === "project" ? agent.runs_on : null;
+  const projectLabel = projectsModel ? `Project's key · ${projectsModel.model}` : "Project's key";
+  // A key the agent uses but you can't see (another owner's) still shows, so saving doesn't drop it by accident.
+  const unknownKey = keyId !== null && llmKeys.data !== undefined && !chosen;
+
+  return (
+    <div className="space-y-3 rounded-md border border-border p-3">
+      <Field
+        id="agent-key"
+        label="Model"
+        hint={
+          keyId === null
+            ? "Runs on the project's key and model. Pick one of your keys to give this agent its own."
+            : free
+              ? "Free: runs on your own computer, so these runs cost nothing."
+              : "Paid: each run is charged to this key."
+        }
+      >
+        {(p) => (
+          <Select
+            {...p}
+            value={keyId === null ? "" : String(keyId)}
+            onChange={(e) => onKey(e.target.value === "" ? null : Number(e.target.value))}
+          >
+            <option value="">{projectLabel}</option>
+            {llmKeys.data?.map((k) => (
+              <option key={k.id} value={k.id}>
+                {keyLabel(k, providers.data)}
+              </option>
+            ))}
+            {unknownKey && <option value={keyId}>Another member's key</option>}
+          </Select>
+        )}
+      </Field>
+      {keyId !== null && (
+        <Field
+          id="agent-model"
+          label="Model name"
+          error={modelError}
+          hint={`Leave empty to use this key's model${chosen ? ` (${chosen.model})` : ""}.`}
+        >
+          {(p) => (
+            <Input
+              {...p}
+              value={model}
+              maxLength={120}
+              placeholder={chosen?.model}
+              onChange={(e) => onModel(e.target.value)}
+            />
+          )}
+        </Field>
+      )}
+    </div>
   );
 }

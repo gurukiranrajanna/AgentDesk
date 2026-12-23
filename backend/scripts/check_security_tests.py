@@ -130,6 +130,12 @@ MUTATIONS = [
     Mutation("AD-66", "an https host sends HSTS", "app/headers.py",
              "        if served_over_https(request.app.state.settings, request.url.hostname):", "        if False:",
              ("tests/test_https_cookies.py",)),
+    Mutation("AD-159", "an agent can only use your own key", "app/routes/agents.py",
+             "if key is None or key.user_id != user_id:", "if key is None:",
+             ("tests/test_agent_models.py",)),
+    Mutation("AD-159", "a member who leaves stops paying for agents", "app/keys.py",
+             "if key is not None and _in_workspace(session, key.user_id, project.workspace_id):", "if key is not None:",
+             ("tests/test_agent_models.py",)),
 ]
 
 
