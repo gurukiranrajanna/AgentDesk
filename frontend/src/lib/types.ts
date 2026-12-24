@@ -265,6 +265,8 @@ export interface Approval {
   decided_by_email?: string | null; // AD-59
   decided_via?: "web" | "slack" | null;
   evaluation?: Evaluation | null; // AD-160: the reviewer's verdict on the reply that asked
+  action_type?: string | null; // AD-161: the kind of step
+  reason?: string | null; // AD-161: why it needed approval
 }
 
 export interface FlowInput {

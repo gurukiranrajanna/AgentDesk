@@ -143,6 +143,9 @@ MUTATIONS = [
     Mutation("AD-160", "the reply under review is marked as untrusted data", "app/chat/service.py",
              'answer = untrusted.wrap(f"the reply from @{agent.handle}", reply.content)', "answer = reply.content",
              ("tests/test_evaluator.py",)),
+    Mutation("AD-161", "only allowlisted read-only kinds skip approval", "app/actions.py",
+             "    if k in SAFE:\n", "    if k in SAFE or (k and k not in ASKS):\n",
+             ("tests/test_safe_actions.py",)),
 ]
 
 

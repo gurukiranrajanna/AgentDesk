@@ -352,6 +352,9 @@ class Approval(Base):
     # AD-59: who decided, and where: "web" or "slack". Older decisions have neither.
     decided_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), default=None)
     decided_via: Mapped[str | None] = mapped_column(String(10), default=None)
+    # AD-161: what kind of step this is and why it needed approval, for the card. Older requests have neither.
+    action_type: Mapped[str | None] = mapped_column(String(40), default=None)
+    reason: Mapped[str | None] = mapped_column(Text, default=None)
     decided_by: Mapped["User | None"] = relationship(lazy="joined")
     # AD-160: the reviewer's verdict on the reply that asked for this approval.
     evaluation: Mapped["Evaluation | None"] = relationship(

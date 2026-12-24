@@ -4,23 +4,25 @@
 
 Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key: Anthropic, OpenAI, Google Gemini, OpenRouter, or a local Ollama model.
 
-> **Work in progress.** This README describes branch `AD-159-per-agent-model`, a V2.1 branch on top of main (with AD-160). It will be rewritten once V2.1 is approved and merged.
+> **Work in progress.** This README describes branch `AD-161-safe-actions`, a V2.1 branch on top of main (with AD-159 and AD-160). It will be rewritten once V2.1 is approved and merged.
 
 Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
 
 ## What this branch adds
 
-**AD-159: each agent can run on its own model**
+**AD-161: Read-only steps go ahead, everything else still asks**
 
-Before: the model was set on the LLM key, so every agent in a project ran on the project's key and its one model.
+Before, every step an agent flagged waited for you. Now AgentDesk sorts each step by kind.
 
-After: each agent can pick one of your keys and, if you like, another model for that key. So @se1 and @tester can run on a free local Ollama model while @cto uses a paid one, in the same delegation chain. An agent with no key of its own runs on the project's key and model, as before, so existing projects keep working. The run log already shows the model of each step, so you can see which model answered.
+- **Goes ahead on its own:** reading a file, listing or reading artifacts, listing or reading tasks, and reading the project's memory. These only read. The chat says what the agent did and why it didn't ask.
+- **Still asks you:** calling a flow, sending anything outside AgentDesk, writing or approving an artifact, a workflow's approval step, and any step an agent flags without saying its kind.
+- **Unknown kinds ask too.** The list of steps that go ahead (`backend/app/actions.py`, `SAFE`) is an allowlist. A kind that isn't on it, such as `send_email`, waits for you. A test and a security-checker mutation guard this.
 
-- **Agents page:** every agent shows the model it runs on and a Paid or Free tag. The agent editor has a Model dropdown (Project's key, or one of your keys) and an optional model name for the chosen key.
-- **Database:** migration `0035_agent_models` (after AD-160's `0034_evaluator`) adds `agents.llm_key_id` (set to NULL when the key is deleted) and `agents.model`. NULL means the project's key and that key's model.
-- **Backend:** `key_for_agent` and `target_for_agent` in `backend/app/keys.py` pick the key and model for chat runs, workflow agent steps and AD-160's reviewer, so the reviewer can run on a cheaper model too. The agent API takes `llm_key_id` and `model` (send null to go back to the project's) and returns `runs_on` with the provider, model and whether it's paid. `/api/keys/providers` now says which providers are free.
-- **Safety:** an agent can only be pointed at one of your own keys (AD-38). If the key's owner leaves the workspace, the agent falls back to the project's key instead of spending their money. A model name needs a key of the agent's own.
-- **Tests:** `backend/tests/test_agent_models.py` (a chain that mixes a paid and a local model, the run log's model per step, key ownership, leaving the workspace, deleted keys, workflow steps) and `frontend/src/pages/project/AgentModels.test.tsx` (the picker, Paid and Free tags, going back to the project's key). Both key checks are in the security test checker.
+Agents mark the kind in brackets: `Approval needed (read_file): open the spec`. A plain `Approval needed:` line asks, as before.
+
+Every approval card, in chat and on the Approvals page, now has a "Why it asks:" line. Approvals made before this change have no reason and show none.
+
+Database: migration `0036_action_kinds` adds `action_type` and `reason` to `approvals`. It comes after AD-159's `0035_agent_models`.
 
 ## Built so far
 
@@ -192,6 +194,7 @@ V2.1:
 4. AD-154: "The starter team is already here" shows as a tooltip on Add starter team.
 5. AD-160: A reviewer agent checks other agents' replies, with its verdict in chat and on approval cards. Off by default.
 6. AD-159: each agent can run on its own key and model, with a Paid or Free tag on the Agents page.
+7. AD-161: Read-only agent steps go ahead without asking; every other kind, unknown ones included, still asks, and each approval card says why.
 
 ## Run it
 
