@@ -2,217 +2,130 @@
 
 [![CI](https://github.com/gurukiranrajanna/AgentDesk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gurukiranrajanna/AgentDesk/actions/workflows/ci.yml)
 
-Projects with named AI agents you call with `@`. V1 runs on your laptop only, bound to `127.0.0.1`, with one owner account and your own LLM key: Anthropic, OpenAI, Google Gemini, OpenRouter, or a local Ollama model.
+AgentDesk gives each project a team of named AI agents you talk to with `@`, like `@cto which database should we use?`. Agents hand work to each other, write artifacts, move tasks on a board and ask a person before anything risky. A team can share one workspace with roles, run workflows built on a visual canvas, and reach the same agents from Slack or Discord.
 
-> **Work in progress.** This README describes branch `AD-161-safe-actions`, a V2.1 branch on top of main (with AD-159 and AD-160). It will be rewritten once V2.1 is approved and merged.
+It runs on your laptop (SQLite, one owner, bound to `127.0.0.1`) or hosted for a team (Postgres on Render, the web app on Vercel). Every agent runs on your own LLM key: Anthropic, OpenAI, Google Gemini, OpenRouter, or a local Ollama model.
 
-Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Schema: Jira AD-75.
+Plan and decisions: the Confluence page "AgentDesk: Decisions, V1 and V2 plan". Tickets: Jira project AD.
 
-## What this branch adds
+## Contents
 
-**AD-161: Read-only steps go ahead, everything else still asks**
+- [Features](#features)
+- [Run it locally](#run-it-locally)
+- [Configuration](#configuration)
+- [Model providers](#model-providers)
+- [Slack and Discord](#slack-and-discord)
+- [Hosting on Render and Vercel](#hosting-on-render-and-vercel)
+- [Backups](#backups)
+- [Tests and CI](#tests-and-ci)
+- [Repository layout](#repository-layout)
+- [Where each feature came from](#where-each-feature-came-from)
 
-Before, every step an agent flagged waited for you. Now AgentDesk sorts each step by kind.
+## Features
 
-- **Goes ahead on its own:** reading a file, listing or reading artifacts, listing or reading tasks, and reading the project's memory. These only read. The chat says what the agent did and why it didn't ask.
-- **Still asks you:** calling a flow, sending anything outside AgentDesk, writing or approving an artifact, a workflow's approval step, and any step an agent flags without saying its kind.
-- **Unknown kinds ask too.** The list of steps that go ahead (`backend/app/actions.py`, `SAFE`) is an allowlist. A kind that isn't on it, such as `send_email`, waits for you. A test and a security-checker mutation guard this.
+**Projects and agents**
 
-Agents mark the kind in brackets: `Approval needed (read_file): open the spec`. A plain `Approval needed:` line asks, as before.
+- Projects, each with its own agents. Every agent has a unique `@handle`, a role and instructions.
+- **Add starter team** creates a ready-made software team: `@ceo`, `@cto`, `@se1`, `@tester` and `@scrum`.
+- Each agent can run on its own key and model, so routine agents can use a cheaper or local model. The Agents page shows each agent's model with a **Paid** or **Free** tag. An agent left on **Project's key** uses the project's key.
+- An optional **reviewer** agent reads every other agent's reply and leaves a verdict under it in chat and on approval cards. It's off until you pick one on the Agents page.
 
-Every approval card, in chat and on the Approvals page, now has a "Why it asks:" line. Approvals made before this change have no reason and show none.
+**Chat**
 
-Database: migration `0036_action_kinds` adds `action_type` and `reason` to `approvals`. It comes after AD-159's `0035_agent_models`.
+- Start a message with a handle to call an agent. Replies stream in as they're written.
+- An agent hands work to another by starting a line with its handle. Limits on delegation depth and steps per message stop loops.
+- Type `@` to see every agent you can reach, including agents in other projects of the workspace. Calling another project's agent is a **summon**: it sees only your message, owners and admins can limit who may summon into a project, and every summon is logged.
+- `@flow:name` runs a published workflow or an n8n flow.
+- A run log shows each step, its tokens, cost and time.
 
-## Built so far
+**Work and approvals**
 
-1. AD-21: Alembic migrations setup with backend skeleton
-2. AD-67: Core tables for projects, agents, messages and runs
-3. AD-68: Users and llm_keys tables with per-project key override
-4. AD-77: Refuse to start without the master key and session secret
-5. AD-20: Bind to 127.0.0.1 only and lock CORS to localhost
-6. AD-89: Consistent API error format
-7. AD-86: Health check endpoint
-8. AD-19: Owner login with hashed password and session cookie
-9. AD-81: CSRF protection for state-changing requests
-10. AD-82: Login rate limiting
-11. AD-84: Security headers and CSP
-12. AD-12: Project CRUD
-13. AD-87: Project delete cascade rules
-14. AD-13: Agent CRUD with unique handle per project
-15. AD-14: Software-team starter template
-16. AD-90: Pydantic validation on every API input
-17. AD-15: BYO LLM key encrypted at rest
-18. AD-83: Redact secrets from logs and run records
-19. AD-17: AgentRunner interface and Claude runner
-20. AD-18: Stub runner for offline tests
-21. AD-16: Test key action
-22. AD-95: Timeouts and retries for LLM calls
-23. AD-88: Send messages and read project chat history
-24. AD-8: @mention parser and routing
-25. AD-11: Run log
-26. AD-10: Reply when an @handle matches nobody
-27. AD-9: Delegation depth and step limits
-28. AD-91: Stream agent replies over SSE
-29. AD-73: Usage table and today's spend
-30. AD-85: Token usage and cost on each run
-31. AD-94: Settings API for the daily spend cap
-32. AD-80: Enforce the daily spend cap
-33. AD-70: Project memory table
-34. AD-24: Project memory store
-35. AD-26: Task model
-36. AD-119: Task API for the board and detail
-37. AD-22: Artifact model
-38. AD-69: Artifact versions table
-39. AD-93: Artifact save and versioning API
-40. AD-71: Approvals table
-41. AD-92: Approval requests and approve or reject API
-42. AD-27: Approval card in chat
-43. AD-23: Artifact states need owner approval
-44. AD-72: Flows table
-45. AD-31: N8n webhook URL allowlist
-46. AD-32: Secret header on n8n webhook calls
-47. AD-30: N8n webhook call in wait-for-result mode
-48. AD-120: Flow registry and list API
-49. AD-33: Create-issue flow
-50. AD-34: Daily-standup flow
-51. AD-76: Prompt-injection guard and approval for risky flows
-52. AD-35: Nightly SQLite backup to a local folder
-53. AD-115: Project summary endpoint
-54. AD-96: Frontend project setup
-55. AD-97: Login and first-run setup page
-56. AD-98: Project list page
-57. AD-99: Agent editor
-58. AD-100: Add starter team button
-59. AD-7: Project chat thread
-60. AD-101: Streamed agent replies in chat
-61. AD-102: Run log view
-62. AD-103: LLM key entry in Settings
-63. AD-104: Flow launcher
-64. AD-105: Artifact list
-65. AD-25: Artifact viewer with versions
-66. AD-106: Approve or reject artifacts
-67. AD-78: Task board
-68. AD-29: Task detail page
-69. AD-28: Approvals list
-70. AD-107: Flows in the project sidebar
-71. AD-108: Project header with counts and model
-72. AD-79: Daily spend cap in Settings
-73. AD-121: Tests for @ routing and chat
-74. AD-122: Tests for projects, agents and the starter team
-75. AD-123: Tests for run records, history and the error format
-76. AD-124: Tests for artifacts and their states
-77. AD-125: Tests for tasks and the board
-78. AD-126: Tests for approvals
-79. AD-127: Tests for flows and the launcher
-80. AD-128: Security tests that fail when a control is removed
-81. AD-129: Tests for the daily spend cap
-82. AD-130: Tests for the runner, streaming and timeouts
-83. AD-131: End-to-end browser test for the V1 demo
-84. AD-139: CI workflow skeleton with backend, frontend and security jobs
-85. AD-140: CI backend job with Ruff, pytest and a migration check
-86. AD-141: CI frontend job with typecheck, ESLint, unit tests and build
-87. AD-142: CI security job with gitleaks, pip-audit and npm audit
-88. AD-143: Run the Playwright end-to-end test in CI on main only
-89. AD-145: CI status badge at the top of the README
-90. Fix: chat page crash in current Chrome (scroll effect returned a Promise)
-91. Redesign: dark theme and chat-first project screen
+- A task **Board** with a detail page and history for each task.
+- **Artifacts**: documents agents write, with every version kept. Marking one final needs a person's approval.
+- **Approvals**: risky steps wait for a person, as cards in chat and on the Approvals page. Read-only steps (reading a file, artifacts, tasks or project memory) go ahead on their own and the chat says so. Every other kind, including any kind AgentDesk doesn't know, still asks, and each card says why it asks.
+- Project memory that agents can read and write.
+- A daily spend cap in US dollars. Once it's reached, new runs pause until the next day in the owner's time zone. Ollama runs cost nothing and don't count.
 
-V2, sprint 1 (users and workspaces):
+**Teams and workspaces**
 
-1. AD-40: Postgres as the database, and a copy from V1 SQLite
-2. AD-74: Workspaces, workspace members and an audit log of every change
-3. AD-36: Projects belong to a workspace, with email invites
-4. AD-37: Multi-user sign-up and login
-5. AD-39: Owner, admin and member roles
-6. AD-38: Workspace-scoped queries and isolation checks
+- Multi-user sign-up and login. Projects belong to a workspace, and every query is scoped to it.
+- Owner, admin and member roles. Owners and admins invite people under **Team**; AgentDesk sends no email, so you send the invite link yourself. A link works once, for 7 days, and only for the email it was made for.
+- An **Audit log** page lists every change and summon in the workspace.
 
-V2, workspace follow-ups:
+**Workflows**
 
-1. AD-116: List and revoke workspace invites
-2. AD-109: Sign-up page for invited people
-3. AD-110: Workspace members and invites page
+- A visual canvas builder with agent, webhook and approval steps, a configuration panel for each step, validation, test runs with sample inputs, and publishing.
+- Run history with each step's output, and retries.
+- n8n flows called over HTTPS with a shared secret, limited to hosts you list.
 
-V2, sprint 2 (cross-project mentions):
+**Everywhere else**
 
-1. AD-41: Cross-project @ resolver
-2. AD-42: Summon an agent into another project, with permissions
-3. AD-43: Cross-project thread context
-4. AD-44: Cross-project summon log
-5. AD-45: Delegation tests across projects
-6. AD-118: Summon log query API
-7. AD-111: Audit log page
-8. AD-46: Cross-project agent picker in chat
+- Slack and Discord reach the same agents as the web chat (see [Slack and Discord](#slack-and-discord)).
+- The chat and approvals screens fit a phone screen.
+- Nightly backups: SQLite to a local folder, or Postgres `pg_dump` files in an S3-compatible bucket.
 
-V2, sprint 3 (workflow engine):
+**Security**
 
-1. AD-47: Workflow definition model
-2. AD-48: Workflow runner with steps
-3. AD-49: Step types: agent, webhook and approval
-4. AD-50: Run history and retries
-5. AD-51: Workflow engine tests
-6. AD-117: Workflow save, list, publish and test-run API
+- Secrets are required at startup. LLM keys are encrypted at rest and only their last four characters ever reach the browser. Keys are redacted from logs and run records.
+- Hashed passwords, session cookies, CSRF protection, login rate limiting, security headers and a strict CSP. A laptop install binds to `127.0.0.1` with CORS locked to localhost.
+- A prompt-injection guard on flows. On a hosted server the backend answers only requests that come through the Vercel proxy with its secret.
+- `docs/security-checklist.md` lists the checks, and every security control has a test that fails when the control is removed.
 
-V2, sprint 4 (visual builder):
+## Run it locally
 
-1. AD-112: Workflow list page
-2. AD-52: Visual canvas workflow builder
-3. AD-53: Node configuration panel
-4. AD-54: Save and publish workflows
-5. AD-55: Test run from the builder
-6. AD-56: Builder validation
-7. AD-113: Workflow run history view
-8. AD-132: Tests for the V2 workflow engine and builder
+You need Python 3.11 or newer (CI uses 3.12) and Node 22.
 
-V2, sprint 5 (Slack):
-
-1. AD-57: Slack app install and OAuth
-2. AD-58: Slack mentions go to the same router as the web chat, with replies in a thread.
-3. AD-59: approve or reject from Slack buttons, recorded in the approval log.
-4. AD-60: Slack threads and project chats stay in step, both ways.
-5. AD-61: new approvals and finished workflow runs are posted to a Slack channel you pick.
-6. AD-114: Settings > Connections shows each chat app and how it stands.
-
-V2, sprint 6 (Mobile and launch):
-
-1. AD-64: the chat and approvals screens fit a phone screen.
-2. AD-148: a hosted server's scheduled job takes the nightly backup through a protected endpoint.
-3. AD-149: on Postgres, backups are pg_dump files in an S3-compatible bucket, with a restore command.
-4. AD-66: a load test for the chat router, fixes for what broke under load, and a security checklist.
-5. AD-133: acceptance tests for V2 users, workspaces and Slack (WhatsApp was later set aside for Discord).
-6. AD-156: connect a Discord server and link its channels to projects (in place of WhatsApp).
-7. AD-157: /agentdesk ask in Discord reaches the same agents as the web, with replies back in Discord.
-8. AD-147: the backend deploys to Render as an always-on Docker service with Postgres, after CI passes.
-9. AD-146: the frontend deploys to Vercel and forwards /api to the Render backend with the proxy secret.
-10. AD-65: a hosting guide, a user guide and a launch checklist in docs/.
-
-V2.1:
-
-1. AD-158: LLM keys for OpenAI, Google Gemini, OpenRouter and a local Ollama, next to Anthropic, with a provider picker in Settings.
-2. AD-152: Nightly backups run on Windows, with the tzdata dependency and a built-in UTC fallback.
-3. AD-153: The AgentDesk logo and name at the top of the rail, and the logo as the tab icon.
-4. AD-154: "The starter team is already here" shows as a tooltip on Add starter team.
-5. AD-160: A reviewer agent checks other agents' replies, with its verdict in chat and on approval cards. Off by default.
-6. AD-159: each agent can run on its own key and model, with a Paid or Free tag on the Agents page.
-7. AD-161: Read-only agent steps go ahead without asking; every other kind, unknown ones included, still asks, and each approval card says why.
-
-## Run it
-
-### Backend
+### 1. Backend
 
 ```bash
 cd backend
-python -m venv .venv .\.venv\Scripts\Activate.ps1
+python -m venv .venv
+source .venv/bin/activate          # macOS or Linux
+# .\.venv\Scripts\Activate.ps1     # Windows PowerShell
 pip install -e ".[dev]"
-cp .env.example .env        # then fill in the values, see Settings below
-alembic upgrade head        # builds the database from migrations (SQLite by default)
-python -m app               # http://127.0.0.1:8000
-pytest -q                   # backend tests
+cp .env.example .env               # Windows: copy .env.example .env
 ```
 
-To use Postgres, set `AGENTDESK_DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/agentdesk`. To run the tests on Postgres, set `AGENTDESK_TEST_POSTGRES_URL` to a server URL whose user may create databases, e.g. `postgresql+psycopg://postgres:postgres@localhost:5432/postgres`.
+Make the two required secrets. Run this twice and put the first value in `AGENTDESK_MASTER_KEY` and the second in `AGENTDESK_SESSION_SECRET` in `backend/.env`:
 
-### Move a V1 install to Postgres
+```bash
+python -c "import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
+```
+
+Keep the master key somewhere safe. It encrypts the LLM keys AgentDesk stores, and if it's lost they have to be entered again. The backend refuses to start while either secret is empty.
+
+Then build the database and start the server:
+
+```bash
+alembic upgrade head    # builds the database from migrations (SQLite by default)
+python -m app           # http://127.0.0.1:8000
+```
+
+`http://127.0.0.1:8000/api/health` answers `"status": "ok"` when it's running.
+
+### 2. Frontend
+
+React, TypeScript, Vite and Tailwind, in `frontend/`. Start the backend first: the dev server forwards `/api` to `127.0.0.1:8000`, so the session cookie stays on one origin.
+
+```bash
+cd frontend
+npm install
+npm run dev             # http://127.0.0.1:5173
+```
+
+Open `http://127.0.0.1:5173`. The first visit offers **Create account** for the owner. Then add an LLM key under **Settings** and create a project.
+
+If signing in fails with a 502 and Vite logs `http proxy error: /api/...`, the backend isn't running on port 8000. Check its terminal for a missing setting.
+
+### Offline, with no key
+
+Set `AGENTDESK_RUNNER=stub` in `backend/.env` and every agent answers with canned replies. The test suite runs this way.
+
+### Postgres
+
+Set `AGENTDESK_DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/agentdesk` and run `alembic upgrade head`.
+
+To move a V1 SQLite install to Postgres:
 
 ```bash
 cd backend
@@ -220,36 +133,145 @@ alembic upgrade head    # bring the SQLite file up to the latest migration first
 python -m app.dbcopy --source sqlite:///./agentdesk.db --target postgresql+psycopg://agentdesk:PASSWORD@localhost:5432/agentdesk
 ```
 
-The copy builds the Postgres database from the migrations, refuses one that already has rows, and keeps every row and id (AD-40). Then set `AGENTDESK_DATABASE_URL` in `backend/.env` to the Postgres URL and start the app. Keep the SQLite file until you've checked everything is there.
+The copy builds the Postgres database from the migrations, refuses one that already has rows, and keeps every row and id. Then point `AGENTDESK_DATABASE_URL` at Postgres and start the app. Keep the SQLite file until you've checked everything is there.
 
-### Settings
+## Configuration
 
-Settings come from `backend/.env` (never commit it). `backend/.env.example` explains each one. Variables on this branch: `AGENTDESK_MASTER_KEY`, `AGENTDESK_SESSION_SECRET`, `AGENTDESK_DATABASE_URL`, `AGENTDESK_RUNNER`, `AGENTDESK_LLM_TIMEOUT_SECONDS`, `AGENTDESK_LLM_MAX_RETRIES`, `AGENTDESK_MAX_STEPS_PER_MESSAGE`, `AGENTDESK_DAILY_SPEND_CAP_USD`, `AGENTDESK_OWNER_TIMEZONE`, `AGENTDESK_FLOW_ALLOWED_HOSTS`, `AGENTDESK_FLOW_SECRET`, `AGENTDESK_BACKUP_ENABLED`, `AGENTDESK_BACKUP_DIR`, `AGENTDESK_BACKUP_HOUR`, `AGENTDESK_BACKUP_KEEP`, `AGENTDESK_SIGNUP`, `AGENTDESK_PUBLIC_URL`, the `AGENTDESK_SLACK_` settings, the `AGENTDESK_DISCORD_` settings, `AGENTDESK_HOSTED`, `AGENTDESK_PROXY_SECRET` and `AGENTDESK_ALLOWED_HOSTS`.
+Settings come from environment variables or `backend/.env` (never commit it). `backend/.env.example` explains each one. All names start with `AGENTDESK_`.
 
-Set `AGENTDESK_RUNNER=stub` to run everything offline with canned replies.
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `MASTER_KEY` | required | Encrypts stored LLM keys. |
+| `SESSION_SECRET` | required | Signs session cookies. |
+| `DATABASE_URL` | `sqlite:///./agentdesk.db` | SQLite or `postgresql+psycopg://...`. |
+| `RUNNER` | `claude` | `stub` answers offline with canned replies. Otherwise each key's provider decides how agents run. |
+| `LLM_MODEL` | `claude-opus-5-5` | Model for Anthropic keys that don't name one. |
+| `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES` | `120`, `2` | When a provider call stops, and how often transient failures are retried. |
+| `MAX_STEPS_PER_MESSAGE` | `12` | Agent runs allowed per message, handoffs included. |
+| `CHAT_WORKERS`, `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | `8`, `15`, `15` | Messages answered at once, and database connections. Keep workers below the pool size. |
+| `DAILY_SPEND_CAP_USD`, `OWNER_TIMEZONE` | `5.00`, `UTC` | Starting spend cap and the time zone that decides when a day starts. Both can be changed in Settings. |
+| `FLOW_ALLOWED_HOSTS`, `FLOW_SECRET` | `[]`, empty | Hosts n8n flows may be called on (JSON list), and the secret sent with each call. |
+| `BACKUP_*` | see [Backups](#backups) | Nightly backups. |
+| `SIGNUP` | `invite` | `open` lets anyone sign up and get a workspace of their own. |
+| `PUBLIC_URL` | empty | The https address people open. Needed for Slack, Discord and hosting. |
+| `SLACK_*`, `DISCORD_*` | empty | See [Slack and Discord](#slack-and-discord). |
+| `HOSTED`, `PROXY_SECRET`, `ALLOWED_HOSTS` | off | Hosted-server settings, see [Hosting](#hosting-on-render-and-vercel). |
 
-### Frontend
+## Model providers
 
-React, TypeScript, Vite and Tailwind, in `frontend/`. Start the backend on `127.0.0.1:8000` first; the dev server forwards `/api` to it, so the session cookie stays on one origin.
+Add keys under **Settings > LLM keys**. Pick the provider first; the form then asks for what that provider needs.
+
+| Provider | What you enter | Default model |
+| --- | --- | --- |
+| Anthropic | API key (`sk-ant-...`) | `AGENTDESK_LLM_MODEL` |
+| OpenAI | API key (`sk-...`) | `gpt-6.2-sol` |
+| Google Gemini | API key (`AIza...`) | `gemini-3.8-flash` |
+| OpenRouter | API key (`sk-or-...`) | you pick one |
+| Ollama | server address, default `http://localhost:11434`, no key | `llama3.2` |
+
+- Each saved key has a provider and a model, and you can change the model later without typing the key again. **Test key** checks the key and the chosen model without spending tokens.
+- One key is the default. A project can use another key, and each agent can override both key and model.
+- Anthropic uses its own runner. The others share an OpenAI-compatible runner with the same streaming, timeouts and retries.
+- Known models are priced at list price. Ollama runs cost $0. Unknown models are priced at the highest listed rate, so the spend cap stops early rather than late.
+- Ollama works only on a laptop install. A hosted server can't reach your computer, so it refuses Ollama keys.
+
+## Slack and Discord
+
+Both need `AGENTDESK_PUBLIC_URL` set to an https address that Slack or Discord can reach: your hosted address, or on a laptop a tunnel such as ngrok or Cloudflare Tunnel pointed at the web app. Each needs an app you make once. Owners and admins connect them under **Settings > Connections**, which shows how each one stands, and link channels to projects there.
+
+**Slack**
+
+1. Make an app at api.slack.com/apps. Set its OAuth redirect URL to `PUBLIC_URL/api/slack/oauth/callback`, its Events URL to `PUBLIC_URL/api/slack/events` and its Interactivity URL to `PUBLIC_URL/api/slack/interactions`.
+2. Set `AGENTDESK_SLACK_CLIENT_ID`, `AGENTDESK_SLACK_CLIENT_SECRET` and `AGENTDESK_SLACK_SIGNING_SECRET` from the app's Basic Information page.
+3. Connect Slack under **Settings > Connections** and link a channel to a project.
+
+Then mention `@AgentDesk @cto ...` in the linked channel. Replies come back in a thread, and the thread and the project chat stay in step both ways. Approval cards have Approve and Reject buttons, recorded in the approval log. New approvals and finished workflow runs can be posted to a channel you pick. AgentDesk matches people by the email on their Slack profile.
+
+**Discord**
+
+1. Make an application at discord.com/developers/applications. Set its Interactions Endpoint URL to `PUBLIC_URL/api/discord/interactions`.
+2. Set `AGENTDESK_DISCORD_APPLICATION_ID` and `AGENTDESK_DISCORD_PUBLIC_KEY` (General Information page) and `AGENTDESK_DISCORD_BOT_TOKEN` (Bot page).
+3. Connect Discord under **Settings > Connections** and link its channels to projects.
+
+Each person presses **Link my Discord account** under **Settings > Connections** and types `/agentdesk link code:...` in Discord with the code shown. Then `/agentdesk ask message:@cto ...` in a linked channel reaches the same agents as the web, with replies back in Discord.
+
+## Hosting on Render and Vercel
+
+**[docs/hosting.md](docs/hosting.md) has the full steps.** In short:
+
+- The backend and its Postgres database run on Render from `render.yaml` (New > Blueprint). Render asks for `AGENTDESK_MASTER_KEY`, `AGENTDESK_PROXY_SECRET` and `AGENTDESK_PUBLIC_URL`, generates the session secret, runs the migrations before each deploy, and deploys `main` again after each push once CI passes. Render's pricing page listed $7 a month for the service and $6 a month for the database when this was set up (December 19, 2026).
+- The web app runs on Vercel with Root Directory `frontend`. Set `AGENTDESK_API_URL` (the Render address, no trailing slash) and the same `AGENTDESK_PROXY_SECRET`. `frontend/vercel.json` forwards every `/api` request to Render with the secret in a header, and the backend answers nothing without it.
+- The Docker image sets `AGENTDESK_HOSTED=true`. `python -m app.hosted` then checks for an https public URL, a Postgres database and a proxy secret of 32 characters or more, and names whatever is missing.
+- Create the owner account as soon as the site is up: until an owner exists, anyone who finds the address could create it.
+
+Before inviting people, go through [docs/launch-checklist.md](docs/launch-checklist.md). [docs/user-guide.md](docs/user-guide.md) is the guide for everyone using AgentDesk.
+
+## Backups
+
+- **Laptop (SQLite):** a nightly copy goes to `AGENTDESK_BACKUP_DIR` (default `./backups`) at `AGENTDESK_BACKUP_HOUR` in the owner's local time, keeping `AGENTDESK_BACKUP_KEEP` days. Set `AGENTDESK_BACKUP_ENABLED=false` to turn it off.
+- **Postgres:** each backup is a `pg_dump` file in an S3-compatible bucket (AWS S3, Cloudflare R2, Backblaze B2, MinIO), set with the `AGENTDESK_BACKUP_S3_` settings. The server needs `pg_dump` installed.
+- **Hosted:** set `AGENTDESK_BACKUP_CRON_SECRET` (32 characters or more) and have a scheduled job call `POST /api/backups/scheduled` with `Authorization: Bearer <secret>`. Setting it turns off the in-process nightly job.
+- **Restore:** `python -m app.restore_backup --list`, then `python -m app.restore_backup NAME --into URL --yes`.
+
+## Tests and CI
+
+```bash
+cd backend
+pytest -q                                  # backend tests, offline with the stub runner
+python scripts/check_security_tests.py     # switches off each security control and expects its tests to fail
+```
+
+To run the backend tests on Postgres too, set `AGENTDESK_TEST_POSTGRES_URL` to a server URL whose user may create databases, such as `postgresql+psycopg://postgres:postgres@localhost:5432/postgres`.
+
+`scripts/load_test.py` load-tests the chat router against a running server started with `AGENTDESK_RUNNER=stub`; its opening comment shows the command.
 
 ```bash
 cd frontend
-npm install
-npm run dev        # http://127.0.0.1:5173
-npm run typecheck  # TypeScript
-npm run lint:install   # once: ESLint's own packages, in lint/
-npm run lint       # ESLint
-npm test           # unit and component tests (Vitest)
-npm run build      # type check and production build into dist/
-npm run e2e        # end-to-end browser test of the V1 demo (Playwright)
+npm run typecheck       # TypeScript
+npm run lint:install    # once: ESLint's own packages, in lint/
+npm run lint            # ESLint
+npm test                # unit and component tests (Vitest)
+npm run build           # type check and production build into dist/
+npx playwright install chromium   # once
+npm run e2e             # end-to-end browser test (Playwright)
 ```
 
-Before the first `npm run e2e`, run `npx playwright install chromium`. The test starts its own backend with `python3`, so point `AGENTDESK_PYTHON` at the backend's virtualenv Python if `python3` doesn't have its packages.
+The end-to-end test starts its own backend with the stub runner and a throwaway database, so it needs no key and doesn't touch your data. It uses `python3`; set `AGENTDESK_PYTHON` to the backend virtualenv's Python if `python3` doesn't have its packages.
 
-## More
+`TESTING.md` maps each testing ticket to its tests. `backend/tests/acceptance/` holds an acceptance test per ticket.
 
-- `n8n/` holds the n8n flows AgentDesk runs as `@flow:<name>`. See `n8n/README.md` to set them up.
-- `TESTING.md` maps each testing ticket to its tests.
-- `python scripts/check_security_tests.py` (in `backend/`) checks that each security control has a test that fails without it.
-- CI runs five jobs in parallel on every pull request and push to main: backend (Ruff, pytest, migrations on a fresh database), backend-postgres (the same tests and migrations on Postgres 18), frontend (typecheck, ESLint, unit tests, build), docker (builds the Render image and starts it against Postgres) and security (gitleaks, pip-audit, npm audit). Pushes to main also run the end-to-end browser test.
-- Hosting: [docs/hosting.md](docs/hosting.md) puts AgentDesk on Render and Vercel, [docs/launch-checklist.md](docs/launch-checklist.md) lists what to check before inviting people, and [docs/user-guide.md](docs/user-guide.md) is for everyone using it.
+CI runs on every pull request and push to `main`, with these jobs in parallel:
+
+- **backend:** Ruff, pytest, and migrations on a fresh database.
+- **backend-postgres:** the same tests and migrations on Postgres 18.
+- **frontend:** typecheck, ESLint, unit tests and build.
+- **docker:** builds the Render image and starts it against Postgres.
+- **security:** gitleaks, pip-audit and npm audit.
+
+Pushes to `main` also run the end-to-end browser test.
+
+## Repository layout
+
+```
+backend/        FastAPI app (app/), Alembic migrations, tests, scripts, Dockerfile
+frontend/       React app (src/), Playwright tests (e2e/), vercel.json
+n8n/            n8n flows AgentDesk runs as @flow:<name>; n8n/README.md sets them up
+docs/           hosting guide, user guide, launch and security checklists
+render.yaml     Render Blueprint for the backend and database
+TESTING.md      testing tickets and their tests
+```
+
+## Where each feature came from
+
+Each feature was built on its own branch and pull request, one Jira ticket each.
+
+- **V1, laptop install:** the core app, chat and @ routing, artifacts, tasks, approvals, n8n flows, the spend cap, security controls and their tests, and CI (AD-7 to AD-35, AD-67 to AD-73, AD-75 to AD-108, AD-115, AD-119 to AD-131, AD-139 to AD-145).
+- **V2 sprint 1, users and workspaces:** AD-36 to AD-40, AD-74; follow-ups AD-109, AD-110, AD-116.
+- **V2 sprint 2, cross-project mentions:** AD-41 to AD-46, AD-111, AD-118.
+- **V2 sprint 3, workflow engine:** AD-47 to AD-51, AD-117.
+- **V2 sprint 4, visual builder:** AD-52 to AD-56, AD-112, AD-113, AD-132.
+- **V2 sprint 5, Slack:** AD-57 to AD-61, AD-114.
+- **V2 sprint 6, mobile, Discord and launch:** AD-64 to AD-66, AD-133, AD-146 to AD-149, AD-156, AD-157.
+- **V2.1:** AD-152 (Windows backups), AD-153 (logo), AD-154 (starter-team tooltip), AD-158 (more model providers), AD-159 (per-agent models), AD-160 (reviewer agent), AD-161 (read-only steps go ahead).
+
+WhatsApp (AD-62, AD-63) is parked, with Discord in its place.
